@@ -282,6 +282,10 @@ codingapi.flow.identity.match-mode=USER_ONLY
 | 处置存量待办 | 记录身份为默认身份，当前身份 != 默认身份 → 判权不通过，操作被拒绝 |
 | 待办合并 | 旧格式键（无 `#identity`）与新键不互通，不会合并到同一条待办 |
 
+> 上表是 `STRICT` 模式下的表现。**starter 默认的 `USER_ONLY`（issue #297）下前两条不成立**：
+> 列表按人员跨身份返回、判权只比人员，因此打开身份不需要过渡窗口；只有显式配置 `STRICT`
+> 或查询传 `identityScope=LOCKED` 时才回到上表口径（详见 4.3 / 4.6）。
+
 **因此不要在全量用户上一次性打开身份。** 推荐三种过渡方式：
 
 1. **只对新流程启用**：存量在途流程继续以默认身份办结，新流程带身份发起（最省事，推荐）；
@@ -292,8 +296,8 @@ codingapi.flow.identity.match-mode=USER_ONLY
 
 ### 5.2 示例工程如何验证
 
-`flow-engine-example` + `flow-frontend` 的 `apps/app-pc` 已打通端到端验证，**首次启动会自动生成一套演示数据**
-（`IdentityDemoInitializer`，流程编码 `identity-demo`，已有该流程时跳过，不重复造数）：
+`flow-engine-example` + `flow-frontend` 的 `apps/app-pc`（PC）与 `apps/app-mobile`（移动端）都已打通端到端验证，
+**首次启动会自动生成一套演示数据**（`IdentityDemoInitializer`，流程编码 `identity-demo`，已有该流程时跳过，不重复造数）：
 
 | 账号 | 密码 | 待办（审批人 · 身份） |
 |------|------|----------------------|
@@ -301,35 +305,44 @@ codingapi.flow.identity.match-mode=USER_ONLY
 | `user2`（李四） | `123456` | 李四 · `department2` |
 | `admin` | `admin` | 无（三条流程的发起人） |
 
-验证步骤：
+验证步骤（`USER_ONLY` 默认模式）：
 
 1. 启动后端：`cd flow-engine-example && mvn -o spring-boot:run`（端口 8090）；
-2. 启动前端：`cd flow-frontend && pnpm -F @flow-example/app-pc dev`（开发服务器已把 `/api` 代理到 8090）；
-3. 用 `user1` / `123456` 登录 → 「待办中心」：默认身份下只有 1 条待办，「身份」列为「默认身份」；
-4. 页面右下角「身份切换（演示）」输入 `department1` → 切换（页面自动刷新）：待办变成另一条，「身份」列显示 `department1`；
-5. 切到 `department2`：待办为空——那是 `user2` 的待办，验证「同一人不同身份、不同人不同身份」都不串；
-6. 用错误身份点「办理」会被拒绝（`state.operator.notMatch`），用匹配身份才能审批通过。
+2. 启动前端：`cd flow-frontend && pnpm -F @flow-example/app-pc dev`（PC，代理 `/api` 到 8090）
+   或 `pnpm -F @flow-example/app-mobile dev`（移动端，端口 3002）；
+3. 用 `user1` / `123456` 登录 → 「待办中心」：**2 条待办同时出现**（「身份」列分别为「默认身份」和 `department1`），
+   说明列表默认跨身份；
+4. 切换操作身份（PC 为右下角「操作身份（演示）」卡片，移动端为待办页顶部「操作身份」横条）→ 页面自动刷新：
+   **待办条数不变**，因为身份不影响可见范围；仅本次操作携带的身份变化；
+5. 用 `department1` 身份去审批那条落在「默认身份」上的待办 → **可以办理**（`USER_ONLY` 只比人员）；
+   办理后新记录的 `submitOperatorIdentity` 记录本次操作身份；
+6. 想验证 #288 的严格隔离语义：配置 `codingapi.flow.identity.match-mode=STRICT`，查询时传
+   `identityScope=LOCKED`，此时步骤 4 才会变成「只显示当前身份下的记录」，跨身份办理也会被拒绝
+   （`state.operator.notMatch`）。
 
 示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(id, identity)` /
 `findByIds(ids, identity)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。
 
 ### 5.3 常见疑问：为什么「审批人是 admin」却在自己的待办里找不到
 
+> 默认 `USER_ONLY` + 跨身份查询下**不会再出现**这个问题，本节保留给 `STRICT` 模式与 `identityScope=LOCKED` 的场景。
+
 发起流程时由发起人设定的审批人，目前**只带人员 id、身份为默认身份**（`OperatorKey.ofDefault`），
 不会继承发起人当前的身份。于是会出现：
 
 - 发起人 A 以 `department1` 身份发起，指定审批人 `admin`；
 - 该待办落在 **`(admin, 默认身份)`**，而不是 `(admin, department1)`；
-- 如果 `admin` 此时界面上停在 `department1`，待办列表按身份过滤后就看不到这条，看起来像「待办丢了」。
+- 在 `STRICT` 模式或锁定身份的查询下，如果 `admin` 此时界面上停在 `department1`，就会看不到这条，
+  看起来像「待办丢了」。
 
 排查顺序：
 
 1. 看记录行的「身份」列（或 `currentOperatorIdentity` 字段）确认待办实际归属的身份；
-2. 把当前身份切回**默认身份**再看待办；
+2. 去掉 `identityScope=LOCKED`（默认就是跨身份）或把当前身份切回**默认身份**再看待办；
 3. 需要「审批人也带身份」的场景，请通过 `OperatorKey.of(operatorId, identity)` 写入分配数据，
    `OperatorLoadStrategy` 会按 `(人员id, 身份)` 批量回查。
 
-> 前端接入建议：把当前身份常显在页面（示例工程在待办页顶部有提示条），
+> 前端接入建议：把当前**操作身份**常显在页面上（示例 PC 在右下角卡片、移动端在待办页顶部横条），
 > 并且**只把身份参数注入流程引擎接口**（`flow-core` 的 `HttpClient.defaultQueryParamsPathPrefixes` 默认 `/api/`）。
 > 注入到宿主自有接口会污染其查询参数解析，例如基于 `SearchRequest` 的列表接口会抛
 > `Field operatorIdentity not found in class hierarchy`。
