@@ -12,7 +12,7 @@
 |----------|------|
 | 节点 / 分支差异 | user1 在 department1 发起需要「组长审核」，在 department2 发起则直接「部门经理审核」 |
 | 人员差异 | department1 的经理是 boss1，department2 的经理是 boss2 |
-| 待办差异 | user1 在 department1 / department2 各有一条待办，不能合并成一条 |
+| 待办差异 | user1 在 department1 / department2 各有一条待办，不能合并成一条（`STRICT` 模式；`USER_ONLY` 下按人合并） |
 
 0.2.x 的引擎只认 `userId`：记录、待办、权限判定全部按 userId 比较，上述场景无法表达。
 
@@ -194,16 +194,23 @@ def run(request) {
 
 升级脚本见 [sql/0.3.0-operator-identity.sql](./sql/0.3.0-operator-identity.sql)。
 
-### 4.2 待办合并键（兼容追加）
+### 4.2 待办合并键（由匹配模式决定）
 
 `FlowRecord#getTodoKey()` 的格式：
 
-| 身份 | 合并键 |
-|------|--------|
-| 默认身份 | `{operatorId}-{workRuntimeId}-{nodeId}`（与 0.2.x 完全一致） |
-| 非空身份 | `{operatorId}-{workRuntimeId}-{nodeId}#{identity}` |
+| 模式 | 身份 | 合并键 |
+|------|------|--------|
+| `USER_ONLY` | 任意 | `{operatorId}-{workRuntimeId}-{nodeId}`（身份不参与） |
+| `STRICT` | 默认身份 | `{operatorId}-{workRuntimeId}-{nodeId}`（与 0.2.x 完全一致） |
+| `STRICT` | 非空身份 | `{operatorId}-{workRuntimeId}-{nodeId}#{identity}` |
 
-默认身份保持历史格式是刻意的：升级瞬间仍在运行的流程，其存量待办行是旧格式键，若统一改格式会导致新流转算出的键查不到旧行 → 重复生成待办、合并关系断裂。
+`USER_ONLY` 下身份不参与合并：身份只是脚本与留痕信息，同一个人的两个身份在同一节点是**一个参与人**，
+否则同一个人会在待办列表里出现两条同样的待办。`STRICT` 下两个身份是独立参与人，必须分键，
+其中默认身份保持历史格式是刻意的：升级瞬间仍在运行的流程，其存量待办行是旧格式键，
+若统一改格式会导致新流转算出的键查不到旧行 → 重复生成待办、合并关系断裂。
+
+> 切换匹配模式后，存量待办的键仍是旧格式，合并组会一分为二，属预期行为；
+> 需要收拢时执行 `FlowTodoMigrateService` 重建待办快照。
 
 ### 4.3 查询范围（默认跨身份，可显式锁定）
 
@@ -235,6 +242,7 @@ def run(request) {
 - 审批动作的参与人校验（`WorkflowStrategyManager#verifyOperator`）
 - 撤销、删除、催办、子流程重置的记录归属校验
 - 减签的目标匹配与「不能减自己」判定
+- 加签的「是否已在待办队列中」查重（`USER_ONLY` 下同人换身份视为同一人，拒绝重复加签）
 - 提交人 == 审批人的自动通过判定
 - 流程干预人识别（`USER_ONLY` 下同人换身份不算干预）
 - 详情页 `currentNodeOperators` 的去重与「排除当前操作人」判定
@@ -295,7 +303,7 @@ codingapi.flow.identity.match-mode=USER_ONLY
 |------|------|
 | 待办 / 已办 / 抄送列表 | 存量默认身份记录**不再出现在该身份的列表里**（按身份隔离的必然结果） |
 | 处置存量待办 | 记录身份为默认身份，当前身份 != 默认身份 → 判权不通过，操作被拒绝 |
-| 待办合并 | 旧格式键（无 `#identity`）与新键不互通，不会合并到同一条待办 |
+| 待办合并 | 旧格式键（无 `#identity`）与新键不互通，不会合并到同一条待办（`STRICT`；`USER_ONLY` 按人合并，不受影响） |
 
 > 上表是 `STRICT` 模式下的表现。**starter 默认的 `USER_ONLY`（issue #297）下前两条不成立**：
 > 列表按人员跨身份返回、判权只比人员，因此打开身份不需要过渡窗口；只有显式配置 `STRICT`

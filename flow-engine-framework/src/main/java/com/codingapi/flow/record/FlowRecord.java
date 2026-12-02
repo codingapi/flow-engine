@@ -10,6 +10,7 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.NotifyNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityMatchMode;
 import com.codingapi.flow.operator.OperatorIdentityPolicy;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
@@ -312,13 +313,19 @@ public class FlowRecord {
      * </ul>
      * 相同依据字段 + {@link FlowRecord#workRuntimeId} + {@link FlowRecord#nodeId} 的数据合并到一条记录上。
      *
-     * <p>多身份场景（issue #288）：同一人员的两个身份是不同的参与人，合并键必须带上身份，
-     * 否则两个身份的待办会被合并成一条。为避免破坏存量数据，采用**兼容追加**策略：
+     * <p>合并键是否包含身份由 {@link OperatorIdentityPolicy} 的匹配模式决定（issue #295）：
      * <ul>
-     *     <li>默认身份（空）— 键格式保持历史原样 {@code {operatorId}-{workRuntimeId}-{nodeId}}，
-     *     升级瞬间仍在运行的流程，其待办行仍是旧格式键，合并关系不会断裂；</li>
-     *     <li>非空身份 — 追加 {@code #identity} 后缀，与默认身份、其他身份天然隔离。</li>
+     *     <li>{@link OperatorIdentityMatchMode#USER_ONLY}（starter 默认）— 身份不参与合并，
+     *     同一人的两个身份在同一节点视为**一个参与人**，只保留一条待办。这也是「身份不是权限、
+     *     同人可任意身份办理」语义的必然结果，否则同一个人会在列表里出现两条同样的待办；</li>
+     *     <li>{@link OperatorIdentityMatchMode#STRICT}（framework 默认）— 身份是独立参与人，
+     *     键必须带上身份，否则两个身份的待办会被合并成一条。为避免破坏存量数据，采用**兼容追加**策略：
+     *     默认身份（空）保持历史键格式 {@code {operatorId}-{workRuntimeId}-{nodeId}}，
+     *     非空身份追加 {@code #identity} 后缀。</li>
      * </ul>
+     *
+     * <p>模式切换后存量待办的键仍为旧格式，合并组会一分为二，属预期行为：
+     * 需要收拢时执行 {@code FlowTodoMigrateService} 重建待办快照即可。
      */
     public String getTodoKey() {
         if (mergeable) {
@@ -339,6 +346,10 @@ public class FlowRecord {
                 }
             }
             String todoKey = String.format("%s-%s-%s", mergeOperatorId, workRuntimeId, nodeId);
+            // 按人合并：身份只是脚本与留痕信息，不参与合并键，否则同一人会出现多条待办
+            if (OperatorIdentityPolicy.matchMode() == OperatorIdentityMatchMode.USER_ONLY) {
+                return todoKey;
+            }
             String identity = OperatorIdentity.normalize(mergeOperatorIdentity);
             // 默认身份保持历史键格式，保证升级过程中存量待办的合并关系不断裂
             if (identity.isEmpty()) {
