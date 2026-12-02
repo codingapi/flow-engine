@@ -10,6 +10,7 @@
 | [flow-engine-framework/action](./flow-engine-framework/action.md) | flow-engine-framework | 流程动作体系，包含 9 种动作类型、动作接口和动作工厂 | 后端 | 项目自有 |
 | [flow-engine-framework/delay](./flow-engine-framework/delay.md) | flow-engine-framework | 延迟任务调度能力，支持延迟节点的定时触发、任务持久化与共享调度线程 | 后端 | 项目自有 |
 | [flow-engine-framework/exception](./flow-engine-framework/exception.md) | flow-engine-framework | 流程异常体系，包含异常基类和 6 种业务异常子类 | 后端 | 项目自有 |
+| [flow-engine-framework/flow-precheck](./flow-engine-framework/flow-precheck.md) | flow-engine-framework | 下一节点审批人预检能力，提交前预测直接下一节点的人员来源并返回可选范围与提示文案 | 后端 | 项目自有 |
 | [flow-engine-framework/flow-service](./flow-engine-framework/flow-service.md) | flow-engine-framework | 流程服务层，封装流程的创建、审批、撤销、催办等核心业务操作 | 后端 | 项目自有 |
 | [flow-engine-framework/gateway-context](./flow-engine-framework/gateway-context.md) | flow-engine-framework | 网关上下文，提供操作者网关的注入和线程级缓存 | 后端 | 项目自有 |
 | [flow-engine-framework/node-manager](./flow-engine-framework/node-manager.md) | flow-engine-framework | 流程节点管理器，负责节点查找、下一节点计算和节点状态管理 | 后端 | 项目自有 |
@@ -31,4 +32,4 @@
 
 ---
 
-**统计**: 共 22 篇 — 已实现 22 / 计划中 0 / 已废弃 0
+**统计**: 共 23 篇 — 已实现 23 / 计划中 0 / 已废弃 0
