@@ -4,8 +4,6 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 
-import java.util.Map;
-
 public class User implements IFlowOperator {
 
     private final long userId;
@@ -75,10 +73,6 @@ public class User implements IFlowOperator {
         return identity;
     }
 
-    @Override
-    public Map<String, String> getIdentityAttributes() {
-        return identity == null || identity.isEmpty() ? Map.of() : Map.of("identityName", identity);
-    }
 
     @Override
     public IFlowOperator forwardOperator(GroovyScriptRequest request) {

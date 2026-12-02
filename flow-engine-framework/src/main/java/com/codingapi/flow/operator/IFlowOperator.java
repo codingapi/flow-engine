@@ -3,8 +3,6 @@ package com.codingapi.flow.operator;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.springboot.framework.user.IUser;
 
-import java.util.Map;
-
 /**
  * 流程参与用户
  *
@@ -46,18 +44,6 @@ public interface IFlowOperator extends IUser {
         return OperatorIdentity.DEFAULT;
     }
 
-
-    /**
-     * 获取身份附加属性
-     *
-     * <p>供 Groovy 脚本与前端展示使用的动态字段（如部门名称、岗位名称），
-     * 下游可自由定义 key/value。框架只透传，不落库、不参与任何引擎判定。
-     *
-     * @return 身份附加属性，默认返回空集合
-     */
-    default Map<String, String> getIdentityAttributes() {
-        return Map.of();
-    }
 
 
     /**

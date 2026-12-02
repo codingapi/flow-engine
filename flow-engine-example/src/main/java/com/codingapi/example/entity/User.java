@@ -45,7 +45,6 @@ public class User implements IFlowOperator {
      * 因此不落库；由 {@code FlowOperatorGateway#get(id, identity)} 按身份返回携带该标识的用户副本。
      * 不参与 {@code equals/hashCode}，避免同一 id 的两个身份副本被判定为不同用户。
      */
-    @Transient
     @EqualsAndHashCode.Exclude
     @ScriptField(name = "identity", description = "当前身份标识")
     private String identity;

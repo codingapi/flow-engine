@@ -4,11 +4,7 @@ import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.user.User;
 import org.junit.jupiter.api.Test;
 
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * 身份标识归一化规则测试。
@@ -93,7 +89,6 @@ class OperatorIdentityTest {
 
         // when & then：默认身份为空串，附加属性为空集合，保证存量实现零改动可用
         assertEquals("", operator.getIdentity());
-        assertTrue(operator.getIdentityAttributes().isEmpty());
     }
 
     @Test
@@ -103,7 +98,6 @@ class OperatorIdentityTest {
 
         // when & then
         assertEquals("department1", OperatorIdentity.of(operator));
-        assertEquals("部门一", operator.getIdentityAttributes().get("deptName"));
     }
 
     /**
@@ -123,9 +117,5 @@ class OperatorIdentityTest {
             return identity;
         }
 
-        @Override
-        public Map<String, String> getIdentityAttributes() {
-            return Map.of("deptName", "部门一");
-        }
     }
 }
