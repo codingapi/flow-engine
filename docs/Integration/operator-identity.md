@@ -32,23 +32,23 @@ public interface IFlowOperator extends IUser {
 
     String getName();
 
+    boolean isFlowManager();
+
+    IFlowOperator forwardOperator(GroovyScriptRequest request);
+
     /**
      * 身份标识，空串表示默认身份。框架不解释语义。
      */
     default String getIdentity() {
         return OperatorIdentity.DEFAULT;
     }
-
-    /**
-     * 身份的附加属性（部门名、岗位名等），只透传给脚本与前端，不参与引擎判定，不落库。
-     */
-    default Map<String, String> getIdentityAttributes() {
-        return Map.of();
-    }
 }
 ```
 
-两个方法都是 `default`，**下游存量实现类无需改动即可编译**。
+`getIdentity()` 是 `default` 方法，**下游存量实现类无需改动即可编译**。
+
+> 身份只保存 `identity` 这一个不透明字符串：不落库附加属性、不冻结身份名称。
+> 需要「部门名称」等展示信息时，由宿主持有身份 → 名称的映射自行渲染，框架不提供该字段。
 
 ## 3. 下游需要做什么
 
@@ -90,7 +90,10 @@ public IFlowOperator get(long id, String identity) {
 | `IRepositoryHolder` | `findOperatorByIds(List<Long>, String)` | 退化为 `findOperatorByIds(ids)` |
 | `IRepositoryHolder` | `getOperatorById(long, String)` | 退化为 `getOperatorById(id)` |
 
-> 引擎在 `GatewayContext#getFlowOperator(id, identity)` 处做运行期检查：请求声明了非默认身份、但回查到的操作者身份为空时，会按 `(人员id, 身份)` 去重输出一条 WARN，提示下游未覆盖带身份的取人方法。这类问题原先是**静默降级**（按身份查待办直接返回空列表），集成阶段极难定位。
+> 引擎做了两层兜底，保证「没覆盖」不会静默丢身份：
+>
+> 1. **单条路径**：`GatewayContext#getFlowOperator(id, identity)`、发起（`FlowCreateService`）与审批（`FlowActionService`）三个入口都会做运行期检查——请求声明了非默认身份、但回查到的操作者身份为空时，按 `(人员id, 身份)` 去重输出一条 WARN；
+> 2. **批量路径**：`GatewayContext#findByIds(ids, identity)` 发现批量结果身份不符时，逐条回退到单条按身份取人（正确实现会返回带身份的副本，未实现则触发上面的 WARN），同时不把身份不符的对象登记进线程缓存，避免污染后续按身份的读取。
 
 ### 3.3 请求声明身份
 
@@ -176,7 +179,7 @@ def run(request) {
 | `t_flow_record` | `create_operator_identity`、`submit_operator_identity`、`current_operator_identity`、`forward_operator_identity`、`interfered_operator_identity` |
 | `t_flow_todo_record` | `create_operator_identity`、`submit_operator_identity`、`current_operator_identity` |
 
-只存身份标识本身，`getIdentityAttributes()` 的附加属性**不落库**（避免 5 个 JSON 快照列，也避免身份名称被冻结在历史数据里）。展示名称仍取操作者姓名。
+只存身份标识本身，**不落库任何附加属性**（避免为 5 组操作者各加一个 JSON 快照列，也避免身份名称被冻结在历史数据里）。展示名称仍取操作者姓名；需要展示身份名称时由宿主按 `identity` 自行映射。
 
 升级脚本见 [sql/0.3.0-operator-identity.sql](./sql/0.3.0-operator-identity.sql)。
 
@@ -220,7 +223,7 @@ def run(request) {
 | 不含 `#` | 与待办合并键的身份后缀分隔符冲突 |
 | 不含控制字符 | 内部缓存键以控制字符拼接 |
 
-读取路径仍用宽松的 `normalize()`（仅 null → 空串），历史数据不会被校验拦住。
+读取路径仍用宽松的 `normalize()`（仅 null → 空串），历史数据不会被校验拦住；请求入口（REST 的两个 `operatorIdentity` 参数）同样会先校验，非法值在入口即被拒绝。
 
 人员分配表 `t_flow_operator_assignment` **无需改表**：身份编码在 `operatorIds` JSON 列内。全部为默认身份时保持历史格式 `[1,2,3]`；存在非默认身份时写 `[{"operatorId":2,"identity":"department1"}]`，读取端同时兼容两种格式。
 
@@ -231,8 +234,40 @@ def run(request) {
 | 存量数据 | 新列为 NULL，按默认身份读取，**无需回填** |
 | 回滚 | 仅新增 nullable 列，旧版本不映射新列，可直接回滚 |
 | 工作流定义 | 与身份无关，导入导出不受影响 |
-| 身份长度 | 建议 ≤ 64 字符（复合 key 用 `:` 拼接） |
+| 身份长度 | ≤ 64 字符（复合 key 用 `:` 拼接），入口与落库双处校验 |
 | 待办索引 | 实体未声明 `@Index`，大表请按 DDL 脚本手工加索引 |
 | 不做的事 | 引擎不建组织模型、不做身份授权校验（「user1 能否以 department1 身份操作」由业务侧保证）、不冻结身份名称 |
 
-> 身份是一个**不透明字符串**，不要尝试在引擎里比较它的业务含义；需要「部门名称」等展示信息，请用 `getIdentityAttributes()` 或按身份回查组织数据。
+> 身份是一个**不透明字符串**，不要尝试在引擎里比较它的业务含义；需要「部门名称」等展示信息，由宿主维护 `identity → 名称` 的映射自行渲染（框架不提供附加属性字段）。
+
+### 5.1 启用身份的时机（重要）
+
+「存量数据无需回填」只说明**数据**是兼容的，不代表**行为**会自动兼容。判定与查询口径是
+`(人员id, 身份)` 严格匹配，因此当某个用户开始携带非空身份后，他在存量「默认身份」数据上的表现是：
+
+| 场景 | 表现 |
+|------|------|
+| 待办 / 已办 / 抄送列表 | 存量默认身份记录**不再出现在该身份的列表里**（按身份隔离的必然结果） |
+| 处置存量待办 | 记录身份为默认身份，当前身份 != 默认身份 → 判权不通过，操作被拒绝 |
+| 待办合并 | 旧格式键（无 `#identity`）与新键不互通，不会合并到同一条待办 |
+
+**因此不要在全量用户上一次性打开身份。** 推荐三种过渡方式：
+
+1. **只对新流程启用**：存量在途流程继续以默认身份办结，新流程带身份发起（最省事，推荐）；
+2. **兼容开关**：查询与判权时把默认身份作为兜底（`identity = X OR identity = ''`），过渡期打开、收尾时关闭；
+3. **一次性回填**：把运行中流程的 `*_operator_identity` 回填为操作者当期身份，需要停机窗口与全量校验。
+
+前端应提供「切回默认身份」的入口（示例工程见 5.2），让用户仍能处理存量事项。
+
+### 5.2 示例工程如何验证
+
+`flow-engine-example` + `flow-frontend` 的 `apps/app-pc` 已打通端到端验证：
+
+1. 启动后端（`cd flow-engine-example && mvn spring-boot:run`，端口 8090）与前端（`pnpm dev:app-pc`）；
+2. 登录后页面右下角有「身份切换（演示）」：选 `department1` → 切换，页面会刷新；
+3. 以该身份发起一条流程（待办中心 → 发起流程），再切到 `department2` 发起一条；
+4. 回到「我的待办」：两条流程各自只在自己的身份下可见，列表的「身份」列显示对应标识；
+5. 切回「默认身份」可以看到此前用默认身份产生的历史记录。
+
+示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(id, identity)` /
+`findByIds(ids, identity)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。

@@ -45,4 +45,22 @@ public class FlowOperatorGatewayImpl implements FlowOperatorGateway {
                 .toList();
     }
 
+    /**
+     * 按统一身份批量获取操作者（issue #288 衍生 / #293）。
+     *
+     * <p>批量重载同样必须返回携带身份的副本：只覆盖单条 {@code get(id, identity)} 时，
+     * 流程树、人员设定等批量路径会把身份退化为默认身份。
+     */
+    @Override
+    public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
+        if (OperatorIdentity.isDefault(identity)) {
+            return findByIds(ids);
+        }
+        String normalized = OperatorIdentity.normalize(identity);
+        return userRepository.findUserByIdIn(ids)
+                .stream()
+                .map(user -> (IFlowOperator) user.withIdentity(normalized))
+                .toList();
+    }
+
 }

@@ -65,7 +65,13 @@ public class FlowRecordController {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
         if (request.getParameterMap().containsKey("operatorIdentity")) {
-            return OperatorIdentity.normalize(request.getParameter("operatorIdentity"));
+            // 入口即校验：长度 / 分隔符 / 控制字符不合法时直接拒绝，避免拖到落库阶段才失败
+            return OperatorIdentity.validate(request.getParameter("operatorIdentity"));
+        }
+        // 覆盖了 operatorId（联调、无登录态场景）时不再继承登录用户的身份，
+        // 否则会得到「目标人员 + 当前登录人身份」的错配组合（issue #288 评审修复）
+        if (StringUtils.hasText(request.getParameter("operatorId"))) {
+            return OperatorIdentity.DEFAULT;
         }
         IFlowOperator current = (IFlowOperator) UserContext.getInstance().current();
         return current == null ? OperatorIdentity.DEFAULT : OperatorIdentity.of(current);

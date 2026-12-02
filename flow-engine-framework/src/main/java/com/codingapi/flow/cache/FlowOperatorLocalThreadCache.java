@@ -87,11 +87,26 @@ public class FlowOperatorLocalThreadCache {
         }
 
         operator = operatorLoader.get();
-        if (operator != null) {
+        // 非默认身份且下游未按身份返回副本时，加载结果的身份与缓存键不一致。
+        // 此时不能登记，否则同线程后续按该身份的读取都会命中这个错误身份的对象（issue #288 评审修复）。
+        if (operator != null && isIdentityMatched(operator, identity)) {
             operatorCaches.put(key, operator);
             this.cache.set(operatorCaches);
         }
         return operator;
+    }
+
+    /**
+     * 判断加载结果的身份是否与请求的身份一致。
+     *
+     * <p>默认身份的读取保持历史行为（批量路径与单条路径都以默认身份为标识无关入口），
+     * 只有「请求了非默认身份、但拿回的却是另一个身份」才视为不一致。
+     */
+    private static boolean isIdentityMatched(IFlowOperator operator, String requestedIdentity) {
+        if (OperatorIdentity.isDefault(requestedIdentity)) {
+            return true;
+        }
+        return OperatorIdentity.same(OperatorIdentity.of(operator), requestedIdentity);
     }
 
     /**
@@ -142,7 +157,12 @@ public class FlowOperatorLocalThreadCache {
             if (newOperatorList != null && !newOperatorList.isEmpty()) {
                 for (IFlowOperator operator : newOperatorList) {
                     // 结果按「请求身份」登记，而不是操作者对象自带身份：
-                    // 调用方是按该身份发起查询的，登记键必须与读取键一致，否则读取时必然落空
+                    // 调用方是按该身份发起查询的，登记键必须与读取键一致，否则读取时必然落空。
+                    // 但「请求了非默认身份、对象却是另一个身份」时不能登记——否则该身份键被错误对象污染，
+                    // 同线程后续按身份的单条读取会直接命中它，身份被静默替换（issue #288 评审修复）。
+                    if (!isIdentityMatched(operator, normalizedIdentity)) {
+                        continue;
+                    }
                     operatorCaches.put(cacheKey(operator.getUserId(), normalizedIdentity), operator);
                 }
                 this.cache.set(operatorCaches);

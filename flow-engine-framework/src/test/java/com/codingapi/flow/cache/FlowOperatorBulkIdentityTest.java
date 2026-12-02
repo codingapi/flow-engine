@@ -1,9 +1,11 @@
 package com.codingapi.flow.cache;
 
+import com.codingapi.flow.context.GatewayContext;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.user.User;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -11,6 +13,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
@@ -23,9 +26,19 @@ class FlowOperatorBulkIdentityTest {
 
     private FlowOperatorLocalThreadCache cache;
 
+    private FlowOperatorGateway previousGateway;
+
     @BeforeEach
     void setUp() {
         cache = FlowOperatorLocalThreadCache.getInstance();
+        cache.clear();
+        previousGateway = GatewayContext.getInstance().getFlowOperatorGateway();
+    }
+
+    @AfterEach
+    void tearDown() {
+        // GatewayContext 是全局单例，用例结束后必须还原，避免影响其他用例
+        GatewayContext.getInstance().setFlowOperatorGateway(previousGateway);
         cache.clear();
     }
 
@@ -103,5 +116,62 @@ class FlowOperatorBulkIdentityTest {
 
         assertEquals(2, operators.size());
         assertEquals("", OperatorIdentity.of(operators.get(0)));
+    }
+
+    /**
+     * 测试目标：下游只覆盖单条按身份取人、未覆盖批量重载时，批量路径必须回退到单条取人拿回正确身份。
+     * 前置条件：网关实现 {@code get(id, identity)}（返回带身份的副本）但复用默认的批量重载。
+     * 执行步骤：经 GatewayContext 批量按身份取人，再按同一身份单条取人。
+     * 期望断言：批量结果携带请求身份（不是被静默降级为默认身份），且缓存没有被错误对象污染。
+     */
+    @Test
+    void should_fall_back_to_single_load_when_gateway_has_no_bulk_identity_override() {
+        FlowOperatorGateway partialGateway = new FlowOperatorGateway() {
+            @Override
+            public IFlowOperator get(long id) {
+                return new User(id, "user" + id);
+            }
+
+            @Override
+            public IFlowOperator get(long id, String identity) {
+                return User.withIdentity(id, "user" + id, identity);
+            }
+
+            @Override
+            public List<IFlowOperator> findByIds(List<Long> ids) {
+                return ids.stream().map(id -> (IFlowOperator) new User(id, "user" + id)).toList();
+            }
+        };
+
+        GatewayContext.getInstance().setFlowOperatorGateway(partialGateway);
+
+        List<IFlowOperator> operators = GatewayContext.getInstance().findByIds(List.of(1L), "department1");
+
+        assertEquals(1, operators.size());
+        assertEquals("department1", OperatorIdentity.of(operators.get(0)),
+                "批量路径不能把请求身份静默降级为默认身份");
+        // 单条读取必须命中同一个带身份的对象，说明缓存未被默认身份的对象污染
+        assertEquals("department1",
+                OperatorIdentity.of(FlowOperatorLocalThreadCache.getInstance().get(1, "department1", () -> null)));
+    }
+
+    /**
+     * 测试目标：单条加载拿回身份不一致的对象时不登记缓存（避免污染身份键）。
+     * 前置条件：缓存为空，加载器返回默认身份对象。
+     * 执行步骤：以非默认身份读取一次，再用正确身份的加载器读一次。
+     * 期望断言：第一次返回默认身份对象但不缓存，第二次能拿到正确的身份对象。
+     */
+    @Test
+    void should_not_cache_single_load_result_with_mismatched_identity() {
+        User defaultUser = new User(7, "user7");
+        User identityUser = User.withIdentity(7, "user7", "department1");
+
+        IFlowOperator first = cache.get(7, "department1", () -> defaultUser);
+        assertSame(defaultUser, first);
+        assertNull(cache.get(7, "department1", () -> null), "身份不一致的加载结果不能登记缓存");
+
+        IFlowOperator second = cache.get(7, "department1", () -> identityUser);
+        assertSame(identityUser, second);
+        assertSame(identityUser, cache.get(7, "department1", () -> null));
     }
 }
