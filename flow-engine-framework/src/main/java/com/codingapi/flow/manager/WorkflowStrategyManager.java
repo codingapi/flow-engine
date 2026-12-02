@@ -3,6 +3,7 @@ package com.codingapi.flow.manager;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityPolicy;
 import com.codingapi.flow.strategy.workflow.IWorkflowStrategy;
 import com.codingapi.flow.strategy.workflow.InterfereStrategy;
 import lombok.AllArgsConstructor;
@@ -58,17 +59,18 @@ public class WorkflowStrategyManager {
     /**
      * 验证操作者。
      *
-     * <p>参与人由 {@code (userId, identity)} 共同决定（issue #288）：同一个人员的两个身份是
-     * 两个不同的参与人，只比 userId 会让 user1 以 department1 的身份操作 department2 的待办。
-     * 身份为空时与历史「只比 userId」的行为完全一致。
+     * <p>是否要求身份一致由 {@link OperatorIdentityPolicy} 决定（issue #297）：
+     * <ul>
+     *     <li>{@code STRICT}：参与人由 {@code (userId, identity)} 共同决定（issue #288）；</li>
+     *     <li>{@code USER_ONLY}：只校验 userId，同一人换身份依然可以办理自己的待办。</li>
+     * </ul>
      *
      * @param currentOperator       当前操作者
      * @param recordOperatorId      记录操作者id
      * @param recordOperatorIdentity 记录操作者身份标识，{@code null} 与空串等价
      */
     public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId, String recordOperatorIdentity) {
-        boolean operatorMatched = recordOperatorId == currentOperator.getUserId()
-                && OperatorIdentity.same(recordOperatorIdentity, OperatorIdentity.of(currentOperator));
+        boolean operatorMatched = OperatorIdentityPolicy.matches(currentOperator, recordOperatorId, recordOperatorIdentity);
         if (!this.isEnableInterfere()) {
             if (!operatorMatched) {
                 throw FlowStateException.operatorNotMatch();

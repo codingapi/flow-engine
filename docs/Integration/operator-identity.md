@@ -194,24 +194,39 @@ def run(request) {
 
 默认身份保持历史格式是刻意的：升级瞬间仍在运行的流程，其存量待办行是旧格式键，若统一改格式会导致新流转算出的键查不到旧行 → 重复生成待办、合并关系断裂。
 
-### 4.3 查询隔离
+### 4.3 查询范围（默认跨身份，可显式锁定）
 
-待办 / 已办 / 抄送查询按 `(currentOperatorId, currentOperatorIdentity)` 过滤，默认身份的条件写成 `coalesce(identity, '') = ''`，保证历史 NULL 行仍能被查到（否则升级后存量待办会从列表中消失）。
+身份不是权限，同一个人在不同身份下的待办都属于他自己。因此查询默认**按人员 id 返回全部身份**的数据：
 
-**Mock 链路同口径**：带 `mockKey` 的 REST 调用走 `FlowRecordQueryMockService`，三个查询的 `identity` 重载均已实现（待办 / 抄送 / 已办），不会再退化成按 id 全量返回。前端联调与真实库路径行为一致。
+- `/api/query/record/todo|done|notify` 默认不带身份条件，`operatorIdentity` 只作为身份上下文（展示、后续操作），不会隐式改变查询范围；
+- 需要「锁定当前身份查看」时显式传 `identityScope=LOCKED`（或 `lockIdentity=true`），此时按 `coalesce(currentOperatorIdentity, '') = :identity` 过滤，历史 NULL 行视为默认身份；
+- `identityScope` 只接受 `ALL` / `LOCKED`，其他值在入口即报参数错误，避免拼写错误静默放宽范围。
 
-### 4.4 判定升级为 `(userId, identity)`
+因此宿主始终携带 `operatorIdentity` 也不会导致待办「消失」——这是 issue #297 修正的关键行为。
 
-以下判定统一由「只比 userId」升级为「比 userId + identity」，身份为空时与历史等价：
+**Mock 链路同口径**：带 `mockKey` 的 REST 调用走 `FlowRecordQueryMockService`，待办 / 抄送 / 已办同时保留「跨身份」与「按身份」两套重载，前端联调与真实库路径行为一致。
+
+### 4.4 办理权限判定（可配置模式）
+
+「当前用户能否办理/撤回/催办/减签某条记录」统一由 `OperatorIdentityPolicy` 判定，模式可配置：
+
+| 模式 | 判定 | 适用 |
+|------|------|------|
+| `USER_ONLY`（starter 默认） | 只比 `userId` | 身份只服务脚本与留痕，同人换身份可互相办理 |
+| `STRICT`（framework 默认） | 比 `userId + identity` | 需要把身份当作独立参与人隔离的场景 |
+
+覆盖范围（不允许再出现散落的双条件判断）：
 
 - 审批动作的参与人校验（`WorkflowStrategyManager#verifyOperator`）
 - 撤销、删除、催办、子流程重置的记录归属校验
-- 加签 / 减签 / 转交 / 委托的人员匹配（`OperatorManager`）
+- 减签的目标匹配与「不能减自己」判定
 - 提交人 == 审批人的自动通过判定
-- 流程干预人识别
-- 操作者线程缓存与网关缓存的键
-- 详情页 `currentNodeOperators`（待审批人 / 减签候选）的去重与「排除当前操作人」判定
-- 流程树批量登记操作者：按记录里的身份分组回查，与单条读取口径一致（避免 N+1）
+- 流程干预人识别（`USER_ONLY` 下同人换身份不算干预）
+- 详情页 `currentNodeOperators` 的去重与「排除当前操作人」判定
+
+`OperatorManager`、操作者线程缓存、网关缓存的 `(userId, identity)` 键仍保持严格匹配——它们解决的是「取到哪一个带身份的操作者实例」，不是权限问题。
+
+留痕口径：被办理记录保留其归属身份（`currentOperatorIdentity`，由取人脚本决定），本次操作携带的身份写入下游新生成记录的 `submitOperatorIdentity`；`USER_ONLY` 下同人换身份不算「被干预」，因此不会写 `interferedOperator*`。
 
 ### 4.5 身份写入约束
 
@@ -226,6 +241,22 @@ def run(request) {
 读取路径仍用宽松的 `normalize()`（仅 null → 空串），历史数据不会被校验拦住；请求入口（REST 的两个 `operatorIdentity` 参数）同样会先校验，非法值在入口即被拒绝。
 
 人员分配表 `t_flow_operator_assignment` **无需改表**：身份编码在 `operatorIds` JSON 列内。全部为默认身份时保持历史格式 `[1,2,3]`；存在非默认身份时写 `[{"operatorId":2,"identity":"department1"}]`，读取端同时兼容两种格式。
+
+### 4.6 身份匹配模式配置（issue #297）
+
+配置类 `com.codingapi.flow.properties.FlowProperties` 位于 `flow-engine-starter`，启动时由 `OperatorIdentityPolicyRegister` 写入 framework：
+
+```properties
+# 不限制身份（starter 默认）：同一个人换身份仍可办理自己的待办
+codingapi.flow.identity.match-mode=USER_ONLY
+
+# 严格模式：办理时要求人员与身份都匹配（framework 未配置时的默认值）
+# codingapi.flow.identity.match-mode=STRICT
+```
+
+- 只依赖 `flow-engine-framework`（不使用 starter）的接入方不配置时保持 `STRICT`，升级零感知；
+- 通过 starter 接入时默认 `USER_ONLY`，如需恢复 #288 的隔离语义显式配 `STRICT`；
+- 模式在启动时生效，不支持运行期热切换（避免同一实例内出现混合判定）。
 
 ## 5. 兼容性与限制
 

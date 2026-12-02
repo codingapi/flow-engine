@@ -10,6 +10,7 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.NotifyNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityPolicy;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.session.IRepositoryHolder;
@@ -622,9 +623,9 @@ public class FlowRecord {
         this.recordState = pass ? SATE_RECORD_DONE : SATE_RECORD_TODO;
 
         // 设置流程干预人信息，流程干预只能由流程管理员才能操作。
-        // 参与人由 (userId, identity) 共同标识：同一人员以另一个身份办理，同样属于干预（issue #288）
-        if (flowSession.getCurrentOperator().getUserId() != this.currentOperatorId
-                || !OperatorIdentity.same(OperatorIdentity.of(flowSession.getCurrentOperator()), this.currentOperatorIdentity)) {
+        // 是否属于「他人代办」由身份匹配策略决定（issue #297）：USER_ONLY 下同一人换身份办理不算干预，
+        // STRICT 下仍按 (userId, identity) 判定（issue #288）。
+        if (!OperatorIdentityPolicy.matches(flowSession.getCurrentOperator(), this.currentOperatorId, this.currentOperatorIdentity)) {
             this.interferedOperatorId = flowSession.getCurrentOperator().getUserId();
             this.interferedOperatorName = flowSession.getCurrentOperator().getName();
             this.interferedOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator());

@@ -55,10 +55,13 @@ public class FlowRecordQueryController {
     }
 
     /**
-     * 当前操作人身份标识（issue #288）。
+     * 当前操作人身份标识（issue #288 / #297）。
      *
-     * <p>优先取请求参数 {@code operatorIdentity}（宿主可通过它声明「我以哪个身份查看」），
+     * <p>优先取请求参数 {@code operatorIdentity}（宿主声明「我以哪个身份操作/查看」），
      * 其次取当前登录操作者自身的身份，都为空时表示默认身份。
+     *
+     * <p>该值只作为身份上下文使用：它不会隐式改变查询范围——查询是否按身份过滤由
+     * {@code identityScope} 显式控制，因此宿主始终携带它也不会导致待办「消失」。
      */
     private String loadCurrentOperatorIdentity(){
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
@@ -77,6 +80,41 @@ public class FlowRecordQueryController {
 
 
     /**
+     * 查询身份范围参数（issue #297）。
+     *
+     * <p>查询默认不按身份过滤：身份只用于脚本与留痕，同一个人在不同身份下的待办都属于他自己。
+     * 需要「锁定当前身份查看」时显式传 {@code identityScope=LOCKED}（或 {@code lockIdentity=true}）。
+     */
+    private static final String IDENTITY_SCOPE_PARAM = "identityScope";
+    private static final String IDENTITY_SCOPE_ALL = "ALL";
+    private static final String IDENTITY_SCOPE_LOCKED = "LOCKED";
+    private static final String LOCK_IDENTITY_PARAM = "lockIdentity";
+
+    /**
+     * 是否锁定身份查询。
+     *
+     * <p>注意：{@code operatorIdentity} 只表示「本次操作/查看的身份上下文」，
+     * 不再隐式决定查询范围。宿主仍然可以一直携带它，不会影响返回结果。
+     */
+    private boolean isIdentityLocked() {
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        HttpServletRequest request = attributes.getRequest();
+        String scope = request.getParameter(IDENTITY_SCOPE_PARAM);
+        if (!StringUtils.hasText(scope)) {
+            return "true".equalsIgnoreCase(request.getParameter(LOCK_IDENTITY_PARAM));
+        }
+        String normalized = scope.trim().toUpperCase();
+        if (IDENTITY_SCOPE_ALL.equals(normalized)) {
+            return false;
+        }
+        if (IDENTITY_SCOPE_LOCKED.equals(normalized)) {
+            return true;
+        }
+        throw FlowValidationException.invalidParameter(IDENTITY_SCOPE_PARAM, scope,
+                IDENTITY_SCOPE_ALL + " / " + IDENTITY_SCOPE_LOCKED);
+    }
+
+    /**
      * 全部流程记录接口
      */
     @GetMapping("/list")
@@ -89,39 +127,57 @@ public class FlowRecordQueryController {
 
     /**
      * 我的待办记录
+     *
+     * <p>默认返回当前用户全部身份的待办；{@code identityScope=LOCKED} 时只返回指定身份的待办。
      */
     @GetMapping("/todo")
     public MultiResponse<FlowRecordContent> todo(SearchRequest request) {
         long operatorId = loadCurrentOperatorId();
+        boolean identityLocked = isIdentityLocked();
         String operatorIdentity = loadCurrentOperatorIdentity();
         FlowRecordQueryService flowRecordQueryService = loadFlowService();
         PageRequest pageRequest = PageRequest.of(request.getCurrent(), request.getPageSize()).withSort(Sort.by("id").descending());
-        return MultiResponse.of(flowRecordQueryService.findTodoRecordPage(operatorId,operatorIdentity,pageRequest));
+        if (identityLocked) {
+            return MultiResponse.of(flowRecordQueryService.findTodoRecordPage(operatorId, operatorIdentity, pageRequest));
+        }
+        return MultiResponse.of(flowRecordQueryService.findTodoRecordPage(operatorId, pageRequest));
     }
 
     /**
      * 我的抄送记录
+     *
+     * <p>默认返回当前用户全部身份的抄送；{@code identityScope=LOCKED} 时只返回指定身份的抄送。
      */
     @GetMapping("/notify")
     public MultiResponse<FlowRecordContent> notify(SearchRequest request) {
         long operatorId = loadCurrentOperatorId();
+        boolean identityLocked = isIdentityLocked();
         String operatorIdentity = loadCurrentOperatorIdentity();
         FlowRecordQueryService flowRecordQueryService = loadFlowService();
         PageRequest pageRequest = PageRequest.of(request.getCurrent(), request.getPageSize()).withSort(Sort.by("id").descending());
-        return MultiResponse.of(flowRecordQueryService.findNotifyRecordPage(operatorId,operatorIdentity,pageRequest));
+        if (identityLocked) {
+            return MultiResponse.of(flowRecordQueryService.findNotifyRecordPage(operatorId, operatorIdentity, pageRequest));
+        }
+        return MultiResponse.of(flowRecordQueryService.findNotifyRecordPage(operatorId, pageRequest));
     }
 
 
     /**
      * 我的已办记录
+     *
+     * <p>默认返回当前用户全部身份的已办；{@code identityScope=LOCKED} 时只返回指定身份的已办。
      */
     @GetMapping("/done")
     public MultiResponse<FlowRecordContent> done(SearchRequest request) {
         long operatorId = loadCurrentOperatorId();
+        boolean identityLocked = isIdentityLocked();
         String operatorIdentity = loadCurrentOperatorIdentity();
         FlowRecordQueryService flowRecordQueryService = loadFlowService();
         PageRequest pageRequest = PageRequest.of(request.getCurrent(), request.getPageSize()).withSort(Sort.by("id").descending());
-        return MultiResponse.of(flowRecordQueryService.findDoneRecordPage(operatorId,operatorIdentity,pageRequest));
+        if (identityLocked) {
+            return MultiResponse.of(flowRecordQueryService.findDoneRecordPage(operatorId, operatorIdentity, pageRequest));
+        }
+        return MultiResponse.of(flowRecordQueryService.findDoneRecordPage(operatorId, pageRequest));
     }
 
     /**

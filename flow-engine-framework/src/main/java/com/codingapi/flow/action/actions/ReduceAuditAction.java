@@ -14,6 +14,7 @@ import com.codingapi.flow.node.BaseAuditNode;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityPolicy;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.OperatorLoadScript;
 import com.codingapi.flow.session.FlowSession;
@@ -172,16 +173,17 @@ public class ReduceAuditAction extends BaseAction {
         for (IFlowOperator target : targets) {
             long targetOperatorId = target.getUserId();
             String targetOperatorIdentity = OperatorIdentity.of(target);
-            // 自己不能被自己减签：按 (userId, identity) 判断，避免把另一身份的待办当成自己的
-            if (targetOperatorId == currentRecord.getCurrentOperatorId()
-                    && OperatorIdentity.same(targetOperatorIdentity, currentRecord.getCurrentOperatorIdentity())) {
+            // 自己不能被自己减签：按身份匹配策略判断（USER_ONLY 下同人换身份仍视为自己）
+            if (OperatorIdentityPolicy.matches(target, currentRecord.getCurrentOperatorId(),
+                    currentRecord.getCurrentOperatorIdentity())) {
                 throw FlowExecutionException.reduceAuditOwnRecord();
             }
-            // 减签按「人 + 身份」生效：同一人员的另一个身份仍然是独立参与人，不能被顺带撤销
+            // 减签的生效范围同样由策略决定：STRICT 下按「人 + 身份」，USER_ONLY 下按「人」
             List<FlowRecord> matchedRecords = currentNodeRecords.stream()
                     .filter(FlowRecord::isPendingApproval)
-                    .filter(record -> record.getCurrentOperatorId() == targetOperatorId
-                            && OperatorIdentity.same(record.getCurrentOperatorIdentity(), targetOperatorIdentity))
+                    .filter(record -> OperatorIdentityPolicy.matches(
+                            targetOperatorId, targetOperatorIdentity,
+                            record.getCurrentOperatorId(), record.getCurrentOperatorIdentity()))
                     .toList();
             if (matchedRecords.isEmpty()) {
                 throw FlowExecutionException.reduceAuditTargetNotFound(targetOperatorId);

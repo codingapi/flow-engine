@@ -156,4 +156,17 @@ public class FlowValidationException extends FlowException {
         return new FlowValidationException("validation.operator.identity.invalid",
                 String.format("Operator identity contains an illegal character: %s", illegalCharacter));
     }
+
+    /**
+     * 参数取值不在允许范围内（issue #297，例如 {@code identityScope} 传了未知值）
+     *
+     * @param fieldName 参数名
+     * @param value     实际取值
+     * @param expected  允许的取值说明
+     * @return exception
+     */
+    public static FlowValidationException invalidParameter(String fieldName, String value, String expected) {
+        return new FlowValidationException("validation.parameter." + fieldName,
+                String.format("Parameter %s has invalid value '%s', expected %s", fieldName, value, expected));
+    }
 }
