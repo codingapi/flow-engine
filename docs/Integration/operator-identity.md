@@ -282,3 +282,24 @@ def run(request) {
 示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(id, identity)` /
 `findByIds(ids, identity)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。
 
+### 5.3 常见疑问：为什么「审批人是 admin」却在自己的待办里找不到
+
+发起流程时由发起人设定的审批人，目前**只带人员 id、身份为默认身份**（`OperatorKey.ofDefault`），
+不会继承发起人当前的身份。于是会出现：
+
+- 发起人 A 以 `department1` 身份发起，指定审批人 `admin`；
+- 该待办落在 **`(admin, 默认身份)`**，而不是 `(admin, department1)`；
+- 如果 `admin` 此时界面上停在 `department1`，待办列表按身份过滤后就看不到这条，看起来像「待办丢了」。
+
+排查顺序：
+
+1. 看记录行的「身份」列（或 `currentOperatorIdentity` 字段）确认待办实际归属的身份；
+2. 把当前身份切回**默认身份**再看待办；
+3. 需要「审批人也带身份」的场景，请通过 `OperatorKey.of(operatorId, identity)` 写入分配数据，
+   `OperatorLoadStrategy` 会按 `(人员id, 身份)` 批量回查。
+
+> 前端接入建议：把当前身份常显在页面（示例工程在待办页顶部有提示条），
+> 并且**只把身份参数注入流程引擎接口**（`flow-core` 的 `HttpClient.defaultQueryParamsPathPrefixes` 默认 `/api/`）。
+> 注入到宿主自有接口会污染其查询参数解析，例如基于 `SearchRequest` 的列表接口会抛
+> `Field operatorIdentity not found in class hierarchy`。
+
