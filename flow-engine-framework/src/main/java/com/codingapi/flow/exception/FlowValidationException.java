@@ -169,4 +169,22 @@ public class FlowValidationException extends FlowException {
         return new FlowValidationException("validation.parameter." + fieldName,
                 String.format("Parameter %s has invalid value '%s', expected %s", fieldName, value, expected));
     }
+
+    /**
+     * 节点未匹配到审批人且异常处理配置为「异常提示」，需要阻断本次操作（issue #296）。
+     * <p>
+     * 提示信息优先使用流程配置的文案；未配置时回落为带节点名称的默认文案。
+     *
+     * @param nodeId   节点 id
+     * @param nodeName 节点名称
+     * @param message  流程配置的提示信息，可为空
+     * @return exception
+     */
+    public static FlowValidationException nextNodeOperatorEmpty(String nodeId, String nodeName, String message) {
+        String text = (message == null || message.isBlank())
+                ? String.format("No operator matched for node '%s' (id: %s), the flow cannot continue",
+                nodeName, nodeId)
+                : message;
+        return new FlowValidationException("validation.node.operatorEmpty", text);
+    }
 }
