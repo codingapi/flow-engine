@@ -8,7 +8,6 @@ import com.codingapi.flow.pojo.request.*;
 import com.codingapi.flow.pojo.response.ActionResponse;
 import com.codingapi.flow.pojo.response.FlowContent;
 import com.codingapi.flow.pojo.response.FlowForceSyncResult;
-import com.codingapi.flow.pojo.response.PrecheckNode;
 import com.codingapi.flow.pojo.response.ProcessNode;
 import com.codingapi.flow.service.FlowService;
 import com.codingapi.springboot.framework.dto.request.IdRequest;
@@ -137,21 +136,6 @@ public class FlowRecordController {
         request.updateOperatorIdentity(loadCurrentOperatorIdentity());
         ActionResponse response = flowService.action(request);
         return SingleResponse.of(response);
-    }
-
-    /**
-     * 下一节点审批人预检（issue #296）。
-     * <p>
-     * 发起场景传 {@code workCode}，审批场景传 {@code recordId}；只预测直接下一节点，
-     * 只读不写，人员为空也不抛业务异常，由调用方根据 {@code selectType} / {@code resolved}
-     * / {@code candidates} / {@code message} 决定提示或补选。</p>
-     */
-    @PostMapping("/precheck")
-    public MultiResponse<PrecheckNode> precheck(@RequestBody FlowPrecheckRequest request) {
-        FlowService flowService = this.loadFlowService();
-        request.setOperatorId(loadCurrentOperatorId());
-        request.setOperatorIdentity(loadCurrentOperatorIdentity());
-        return MultiResponse.of(flowService.precheck(request));
     }
 
     /**

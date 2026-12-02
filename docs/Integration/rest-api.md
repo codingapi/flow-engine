@@ -39,47 +39,12 @@ operatorIdentity → 存在 → 校验后作为当前身份（空串 = 默认身
 | POST | `/api/cmd/record/processNodes` | `FlowProcessNodeRequest` | `MultiResponse<ProcessNode>` | 流程流转节点预览 |
 | POST | `/api/cmd/record/create` | `FlowCreateRequest` | `SingleResponse<Long>` | 发起流程，返回首条记录 id |
 | POST | `/api/cmd/record/action` | `FlowActionRequest` | `SingleResponse<ActionResponse>` | 执行动作（通过/拒绝/加签/减签/委派/退回/转办/自定义/保存） |
-| POST | `/api/cmd/record/precheck` | `FlowPrecheckRequest` | `MultiResponse<PrecheckNode>` | 下一节点审批人预检（只读，见 §2.1） |
 | POST | `/api/cmd/record/subProcess/reset` | `FlowSubProcessResetRequest` | `Response` | 子流程数据重置（独立接口，需子流程节点开启重置能力） |
 | POST | `/api/cmd/record/urge` | `IdRequest` | `Response` | 催办 |
 | POST | `/api/cmd/record/revoke` | `IdRequest` | `Response` | 撤销 |
 | POST | `/api/cmd/record/delete` | `IdRequest` | `Response` | 删除（仅未流转实例，开始节点） |
 
-### 2.1 下一节点预检（`/api/cmd/record/precheck`，issue #296）
-
-提交前预测**直接下一节点**的审批人来源，用于在发起/审批页提示用户或让用户补选人员。只读：不生成记录/待办、不写分配关系、不推事件。
-
-请求 `FlowPrecheckRequest`：
-
-| 字段 | 说明 |
-|---|---|
-| `workCode` | 发起场景传流程编码 |
-| `recordId` | 审批场景传当前待办记录 id（优先于 `workCode`） |
-| `actionId` | 本次动作 id |
-| `formData` | 表单数据，用于执行取人脚本与分支条件 |
-| `operatorId` / `operatorIdentity` | 由接口层按当前会话注入 |
-
-响应 `PrecheckNode`（分支多时返回多条）：
-
-| 字段 | 说明 |
-|---|---|
-| `nodeId` / `nodeName` / `nodeType` | 下一节点信息 |
-| `selectType` | `SCRIPT` / `INITIATOR_SELECT` / `APPROVER_SELECT` |
-| `resolved` | 审批人是否已确定 |
-| `operators` | 已解析出的审批人 |
-| `candidates` | 需要用户选择时的可选范围；为空表示不限范围 |
-| `maxOperatorCount` | 最大可选人数，-1 不限 |
-| `selectable` | 是否需要用户为该节点选择审批人 |
-| `error` | 预检是否出现脚本异常（不中断调用方） |
-| `message` | 透传的异常提示文案（`errorTrigger=prompt` 时） |
-
-判定口径：
-
-- `SCRIPT` 且取人脚本返回空 → `resolved=false`、`selectable=false`，`message` 为流程配置的提示文案；
-- `INITIATOR_SELECT` / `APPROVER_SELECT` 且尚无分配数据 → `resolved=false`、`selectable=true`，`candidates` 为范围脚本结果；
-- 预检不因人员为空抛业务异常，是否阻断由调用方决定。
-
-### 2.2 异常触发（`errorTrigger`）的三种语义
+### 2.1 异常触发（`errorTrigger`）的三种语义
 
 `ErrorThrow` 按脚本返回值分流，历史写法保持兼容：
 

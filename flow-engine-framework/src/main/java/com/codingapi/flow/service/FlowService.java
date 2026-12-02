@@ -6,7 +6,6 @@ import com.codingapi.flow.pojo.request.*;
 import com.codingapi.flow.pojo.response.ActionResponse;
 import com.codingapi.flow.pojo.response.FlowContent;
 import com.codingapi.flow.pojo.response.FlowForceSyncResult;
-import com.codingapi.flow.pojo.response.PrecheckNode;
 import com.codingapi.flow.pojo.response.ProcessNode;
 import com.codingapi.flow.service.impl.*;
 import com.codingapi.flow.session.IRepositoryHolder;
@@ -78,21 +77,6 @@ public class FlowService {
         FlowRuntimeScriptLocalCache.getInstance().clear();
         FlowActionService flowActionService = new FlowActionService(request, this.repositoryHolder);
         return flowActionService.action();
-    }
-
-    /**
-     * 流程预检（issue #296）
-     * <p>
-     * 预测直接下一节点的审批人来源，供发起/审批前提示用户；只读，不产生记录、待办、分配关系与事件。
-     *
-     * @param request 预检请求（发起场景传 workCode，审批场景传 recordId）
-     * @return 下一节点预检结果
-     */
-    public List<PrecheckNode> precheck(FlowPrecheckRequest request) {
-        FlowOperatorLocalThreadCache.getInstance().clear();
-        FlowRuntimeScriptLocalCache.getInstance().clear();
-        FlowPrecheckService flowPrecheckService = new FlowPrecheckService(request, this.repositoryHolder);
-        return flowPrecheckService.precheck();
     }
 
     /**
