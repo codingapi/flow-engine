@@ -2,6 +2,8 @@ package com.codingapi.flow.manager;
 
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityPolicy;
 import com.codingapi.flow.strategy.workflow.IWorkflowStrategy;
 import com.codingapi.flow.strategy.workflow.InterfereStrategy;
 import lombok.AllArgsConstructor;
@@ -45,19 +47,37 @@ public class WorkflowStrategyManager {
     }
 
     /**
-     * 验证操作者
+     * 验证操作者（默认身份）
      *
      * @param currentOperator  当前操作者
      * @param recordOperatorId 记录操作者id
      */
     public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId) {
+        this.verifyOperator(currentOperator, recordOperatorId, OperatorIdentity.DEFAULT);
+    }
+
+    /**
+     * 验证操作者。
+     *
+     * <p>是否要求身份一致由 {@link OperatorIdentityPolicy} 决定（issue #297）：
+     * <ul>
+     *     <li>{@code STRICT}：参与人由 {@code (userId, identity)} 共同决定（issue #288）；</li>
+     *     <li>{@code USER_ONLY}：只校验 userId，同一人换身份依然可以办理自己的待办。</li>
+     * </ul>
+     *
+     * @param currentOperator       当前操作者
+     * @param recordOperatorId      记录操作者id
+     * @param recordOperatorIdentity 记录操作者身份标识，{@code null} 与空串等价
+     */
+    public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId, String recordOperatorIdentity) {
+        boolean operatorMatched = OperatorIdentityPolicy.matches(currentOperator, recordOperatorId, recordOperatorIdentity);
         if (!this.isEnableInterfere()) {
-            if (recordOperatorId != currentOperator.getUserId()) {
+            if (!operatorMatched) {
                 throw FlowStateException.operatorNotMatch();
             }
         } else {
             if (!currentOperator.isFlowManager()) {
-                if (recordOperatorId != currentOperator.getUserId()) {
+                if (!operatorMatched) {
                     throw FlowStateException.operatorNotMatch();
                 }
             }

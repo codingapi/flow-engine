@@ -9,16 +9,20 @@
 - `META-INF/spring.factories` → `EnableAutoConfiguration=com.codingapi.flow.AutoConfiguration`
 - `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` → `com.codingapi.flow.AutoConfiguration`
 
-`AutoConfiguration` 为 `@Configuration`，**无 `@ConditionalOnMissingBean`、无条件注解** —— 构造函数依赖的 Bean 缺失将导致启动失败。
+`AutoConfiguration` 为 `@Configuration` + `@EnableConfigurationProperties(FlowProperties.class)`（issue #297 起）。
+除 `SpringFlowEventPublisher`（带 `@ConditionalOnMissingBean` / `@ConditionalOnProperty`）外**无条件注解** ——
+所需 Bean 缺失将导致启动失败。
 
 ## 2. 注册的 Bean 全清单
 
 | @Bean | 依赖 | 作用 |
 |---|---|---|
+| `OperatorIdentityPolicyRegister` | `FlowProperties` | 启动时把 `codingapi.flow.identity.match-mode` 写入 framework 的 `OperatorIdentityPolicy`（issue #297） |
 | `NodeViewJavaScriptCacheContextRegister` | **`NodeViewJavaScriptRepository`** | 构造器内执行 `NodeViewJavaScriptCacheContext.getInstance().setNodeViewJavaScriptRepository(repo)`（15 分钟缓存上下文） |
 | `GatewayContextRegister` | **`FlowOperatorGateway`** | 把操作人网关灌入 `GatewayContext` 单例（`InitializingBean`） |
 | `FlowScriptContextRegister` | `ApplicationContext` + **`FlowOperatorGateway`** + `FlowRecordRepository` | 给 `FlowScriptContext` 单例设置 `IBeanFactory`（转发 Spring 容器，脚本 `$bind` 依赖） |
 | `RepositoryHolderContextRegister` | `WorkflowService` + `FlowRecordService` + 6 个仓储 + `GatewayContextRegister` | 把 8 个依赖灌入 `RepositoryHolderContext` 单例（`InitializingBean`） |
+| `SpringFlowEventPublisher` | `ApplicationContext` | 事务提交后投递 + 按流程 id 分区串行（可用 `codingapi.flow.event.ordered=false` 关闭，关闭后回退事件框架直投） |
 | `FlowRecordService` | `FlowTodoRecordRepository` + `FlowTodoMergeRepository` + `FlowRecordRepository` | 记录服务 Bean |
 | `WorkflowService` | `WorkflowVersionRepository` + `WorkflowRepository` + `WorkflowRuntimeRepository` | 流程设计服务 Bean |
 | `FlowService` | `RepositoryHolderContextRegister`（仅保证顺序） | `new FlowService(RepositoryHolderContext.getInstance())`，业务入口 |
@@ -29,6 +33,13 @@
 全部位于 `flow-engine-starter/src/main/java/com/codingapi/flow/register/`，均实现 `InitializingBean`：
 
 ```java
+// OperatorIdentityPolicyRegister（issue #297）
+@Override
+public void afterPropertiesSet() {
+    // framework 不依赖 Spring，模式通过静态持有者传递
+    OperatorIdentityPolicy.setMatchMode(flowProperties.getIdentity().getMatchMode());
+}
+
 // GatewayContextRegister
 @Override
 public void afterPropertiesSet() {
@@ -89,6 +100,7 @@ public void afterPropertiesSet() {
 
 | 配置前缀 | 作用 |
 |---|---|
+| `codingapi.flow.identity.match-mode` | 身份匹配模式：`USER_ONLY`（starter 默认，办理只比人员）/ `STRICT`（人员+身份，framework 默认）。启动时生效，不支持热切换（issue #297） |
 | `codingapi.script.tempValidTime` | 临时脚本有效期（默认 15 分钟） |
 | `codingapi.script.shellMaxCacheSize` | 脚本编译缓存上限（默认 10240） |
 | `codingapi.framework.handler-thread-pool-size` | 异步事件线程池大小（默认 20） |

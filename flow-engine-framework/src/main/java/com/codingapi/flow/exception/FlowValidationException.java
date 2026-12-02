@@ -133,4 +133,40 @@ public class FlowValidationException extends FlowException {
         return new FlowValidationException("validation.operator.countExceeded",
                 String.format("Selected operators for node '%s' exceed the max count %d", nodeId, maxOperatorCount));
     }
+
+    /**
+     * Operator identity exceeds the max length
+     *
+     * @param actualLength actual length
+     * @param maxLength    max length
+     * @return exception
+     */
+    public static FlowValidationException operatorIdentityTooLong(int actualLength, int maxLength) {
+        return new FlowValidationException("validation.operator.identity.tooLong",
+                String.format("Operator identity length %d exceeds the max length %d", actualLength, maxLength));
+    }
+
+    /**
+     * Operator identity contains an illegal character
+     *
+     * @param illegalCharacter illegal character description
+     * @return exception
+     */
+    public static FlowValidationException operatorIdentityInvalid(String illegalCharacter) {
+        return new FlowValidationException("validation.operator.identity.invalid",
+                String.format("Operator identity contains an illegal character: %s", illegalCharacter));
+    }
+
+    /**
+     * 参数取值不在允许范围内（issue #297，例如 {@code identityScope} 传了未知值）
+     *
+     * @param fieldName 参数名
+     * @param value     实际取值
+     * @param expected  允许的取值说明
+     * @return exception
+     */
+    public static FlowValidationException invalidParameter(String fieldName, String value, String expected) {
+        return new FlowValidationException("validation.parameter." + fieldName,
+                String.format("Parameter %s has invalid value '%s', expected %s", fieldName, value, expected));
+    }
 }

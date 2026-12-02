@@ -17,6 +17,18 @@ operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
 - `mockKey` 经 `MockInstanceFactory.getInstance().getMockInstance(key)` 解析（见 [Mock 模式](./mock-mode.md)）。
 - `operatorId` 覆盖便于无登录态集成与测试（如 curl 直接带 `?operatorId=1`）。
 
+`operatorIdentity` 与 `operatorId` 对称（详见 [多身份参与](./operator-identity.md)）：
+
+```
+operatorIdentity → 存在 → 校验后作为当前身份（空串 = 默认身份）
+                 → 不存在且 operatorId 存在 → 归默认身份（避免人员与身份错配）
+                 → 都不存在 → 取登录操作者自身身份
+```
+
+- 命令接口携带它，决定**本次操作身份**（写入 `create_operator_identity` / `submit_operator_identity`）与脚本上下文；
+- 查询接口携带它**不改变返回范围**（默认跨身份），需要按身份收敛时另传 `identityScope=LOCKED`（见第 4 节）；
+- 非法值（超长、含 `#`、含控制字符）在入口即被拒绝。
+
 ## 2. 命令操作（`/api/cmd/record`）
 
 `flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
@@ -61,10 +73,20 @@ operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/query/record/list` | `SearchRequest`（current/pageSize） | `MultiResponse<FlowRecordContent>` | 全部流程记录（按 id 降序） |
-| GET | `/api/query/record/todo` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的待办 |
-| GET | `/api/query/record/notify` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的抄送 |
-| GET | `/api/query/record/done` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的已办 |
+| GET | `/api/query/record/list` | `SearchRequest`（current/pageSize） | `MultiResponse<FlowRecordContent>` | 全部流程记录（按 id 降序，不区分人员/身份） |
+| GET | `/api/query/record/todo` | `SearchRequest` + 身份参数（见下） | `MultiResponse<FlowRecordContent>` | 我的待办（默认跨身份） |
+| GET | `/api/query/record/notify` | 同上 | `MultiResponse<FlowRecordContent>` | 我的抄送（默认跨身份） |
+| GET | `/api/query/record/done` | 同上 | `MultiResponse<FlowRecordContent>` | 我的已办（默认跨身份） |
+
+查询身份范围（`todo` / `done` / `notify` 通用，issue #297）：
+
+| 参数 | 取值 | 默认 | 说明 |
+|---|---|---|---|
+| `identityScope` | `ALL` / `LOCKED` | `ALL` | `ALL` 只按人员过滤（跨身份全量）；`LOCKED` 追加 `coalesce(identity,'') = :identity` |
+| `lockIdentity` | `true` / `false` | `false` | 等价写法，`identityScope` 存在时以 `identityScope` 为准 |
+| `operatorIdentity` | 任意合法身份 | 登录操作者身份 | 仅作为身份上下文，`ALL` 下不影响返回结果 |
+
+非法 `identityScope` 值在入口即报 `validation.parameter.identityScope`，避免拼写错误静默放宽范围。
 
 `FlowRecordQueryService`（`flow-engine-framework/.../query/FlowRecordQueryService.java`）：
 
@@ -74,6 +96,12 @@ public interface FlowRecordQueryService {
     Page<FlowRecordContent> findTodoRecordPage(long userId, PageRequest request);
     Page<FlowRecordContent> findNotifyRecordPage(long userId, PageRequest request);
     Page<FlowRecordContent> findDoneRecordPage(long userId, PageRequest request);
+
+    // 带身份的重载：均为 default，默认退化为上面的「只按人员」方法。
+    // 需要 identityScope=LOCKED 生效时，实现方必须覆盖。
+    default Page<FlowRecordContent> findTodoRecordPage(long userId, String identity, PageRequest request) { ... }
+    default Page<FlowRecordContent> findNotifyRecordPage(long userId, String identity, PageRequest request) { ... }
+    default Page<FlowRecordContent> findDoneRecordPage(long userId, String identity, PageRequest request) { ... }
 }
 ```
 
