@@ -1,6 +1,8 @@
 # 多身份参与（Operator Identity）
 
-> 面向业务项目的集成说明，对应 issue #288。引擎只负责**透传、存储与比较**身份标识，不解释其业务语义，也不内建组织模型。
+> 面向业务项目的集成说明，对应 issue #288（身份标识）与 issue #297（身份语义收口）。
+> 引擎只负责**透传、存储与比较**身份标识，不解释其业务语义，也不内建组织模型。
+> 身份**默认不作为办理权限**：它服务脚本与留痕，不阻断「同一个人办理自己的待办」（见 4.4 / 4.6）。
 
 ## 1. 解决什么问题
 
@@ -20,7 +22,8 @@
 
 1. 从 `IFlowOperator#getIdentity()` 读取；
 2. 落库到流程记录与待办；
-3. 在判定时按 `(userId, identity)` 比较；
+3. 在需要区分参与人时按 `(userId, identity)` 比较——**是否把身份作为「能否办理」的条件由匹配模式决定**
+   （默认只比 `userId`，见 4.4 / 4.6）；
 4. 透传给 Groovy 脚本与 REST 响应。
 
 约定：`null` 与空串等价，均表示**默认身份**（`OperatorIdentity.DEFAULT`）。未启用多身份的业务、以及 0.3.0 之前的历史数据，全部落在默认身份上，行为与历史完全一致。
@@ -97,15 +100,19 @@ public IFlowOperator get(long id, String identity) {
 
 ### 3.3 请求声明身份
 
-REST 接口支持 `operatorIdentity` 参数（与 `operatorId` 对称）：未传时取当前登录操作者的身份。
+REST 接口支持 `operatorIdentity` 参数（与 `operatorId` 对称）：未传时取当前登录操作者的身份；若同时用 `operatorId`
+覆盖了人员，身份归默认身份（避免出现「人员与身份错配」的副本）。
 
 ```bash
-# 以 department1 的身份发起
+# 以 department1 的身份发起（身份随记录落库：create_operator_identity）
 curl -X POST 'http://host/api/cmd/record/create?operatorIdentity=department1' \
      -H 'Content-Type: application/json' -d '{...}'
 
-# 以 department1 的身份查看待办
+# 查看待办：默认跨身份，operatorIdentity 只是「本次操作身份」上下文，不影响返回范围
 curl 'http://host/api/query/record/todo?operatorId=1&operatorIdentity=department1'
+
+# 只想看「落在 department1 下」的待办时，显式锁定身份（见 4.3）
+curl 'http://host/api/query/record/todo?operatorId=1&operatorIdentity=department1&identityScope=LOCKED'
 ```
 
 编程式 API 中对应各请求对象的 `operatorIdentity` 字段：
@@ -121,9 +128,13 @@ curl 'http://host/api/query/record/todo?operatorId=1&operatorIdentity=department
 **为节点指定同一人的多个身份**：`INITIATOR_SELECT` / `APPROVER_SELECT` 节点原有 `operatorSelectMap`（`节点ID -> List<Long>`）无法表达「同一人员以两个身份参与」，新增 `operatorSelectOperators`（`节点ID -> List<OperatorKey>`），每项为 `(operatorId, identity)`：
 
 ```java
+// 发起时指定（FlowCreateRequest）
 createRequest.setOperatorSelectOperators(Map.of(approvalNodeId, List.of(
         OperatorKey.of(2L, "department1"),
         OperatorKey.of(2L, "department2"))));
+
+// 审批意见里指定（FlowAdviceBody，用于「审批时选择下一步审批人」的节点）
+advice.setOperatorSelectOperators(Map.of(nextNodeId, List.of(OperatorKey.of(3L, "department1"))));
 ```
 
 - 同一人员的两个身份是**两项**参与人，不会被去重合并；完全相同的二元组才去重；
@@ -206,6 +217,10 @@ def run(request) {
 
 **Mock 链路同口径**：带 `mockKey` 的 REST 调用走 `FlowRecordQueryMockService`，待办 / 抄送 / 已办同时保留「跨身份」与「按身份」两套重载，前端联调与真实库路径行为一致。
 
+> **自定义查询实现注意**：`FlowRecordQueryService` 里带身份的三个方法是 `default` 方法，默认直接退化为「只按人员」的旧方法。
+> 自己实现该接口（不用 starter-query 提供的 `FlowRecordQueryServiceImpl`）时，若不覆盖它们，
+> `identityScope=LOCKED` 会**静默退化**为跨身份查询——功能看似正常，但「锁定身份查看」不生效。
+
 ### 4.4 办理权限判定（可配置模式）
 
 「当前用户能否办理/撤回/催办/减签某条记录」统一由 `OperatorIdentityPolicy` 判定，模式可配置：
@@ -273,7 +288,7 @@ codingapi.flow.identity.match-mode=USER_ONLY
 
 ### 5.1 启用身份的时机（重要）
 
-「存量数据无需回填」只说明**数据**是兼容的，不代表**行为**会自动兼容。判定与查询口径是
+「存量数据无需回填」只说明**数据**是兼容的，不代表**行为**会自动兼容。在 `STRICT` 模式下，判定与查询口径是
 `(人员id, 身份)` 严格匹配，因此当某个用户开始携带非空身份后，他在存量「默认身份」数据上的表现是：
 
 | 场景 | 表现 |
@@ -286,13 +301,15 @@ codingapi.flow.identity.match-mode=USER_ONLY
 > 列表按人员跨身份返回、判权只比人员，因此打开身份不需要过渡窗口；只有显式配置 `STRICT`
 > 或查询传 `identityScope=LOCKED` 时才回到上表口径（详见 4.3 / 4.6）。
 
-**因此不要在全量用户上一次性打开身份。** 推荐三种过渡方式：
+**在 `STRICT` 模式下不要在全量用户上一次性打开身份。** 推荐三种过渡方式：
 
-1. **只对新流程启用**：存量在途流程继续以默认身份办结，新流程带身份发起（最省事，推荐）；
-2. **兼容开关**：查询与判权时把默认身份作为兜底（`identity = X OR identity = ''`），过渡期打开、收尾时关闭；
+1. **先用 `USER_ONLY`**（starter 默认）：列表跨身份、判权只比人员，存量默认身份待办与新建的带身份事项可以同时办理，
+   不需要停机或回填；确认业务上确实需要「身份作为独立参与人」时再切 `STRICT`（最省事，推荐）；
+2. **只对新流程启用**：存量在途流程继续以默认身份办结，新流程带身份发起；
 3. **一次性回填**：把运行中流程的 `*_operator_identity` 回填为操作者当期身份，需要停机窗口与全量校验。
 
-前端应提供「切回默认身份」的入口（示例工程见 5.2），让用户仍能处理存量事项。
+前端应提供「选择 / 切回默认身份」的入口（示例工程见 5.2）：`STRICT` 或锁定身份查看时，用户仍能处理存量事项；
+默认 `USER_ONLY` 下它的作用是声明**本次操作身份**（脚本上下文与留痕），不影响能看到哪些数据。
 
 ### 5.2 示例工程如何验证
 
