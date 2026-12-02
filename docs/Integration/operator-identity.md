@@ -261,13 +261,24 @@ def run(request) {
 
 ### 5.2 示例工程如何验证
 
-`flow-engine-example` + `flow-frontend` 的 `apps/app-pc` 已打通端到端验证：
+`flow-engine-example` + `flow-frontend` 的 `apps/app-pc` 已打通端到端验证，**首次启动会自动生成一套演示数据**
+（`IdentityDemoInitializer`，流程编码 `identity-demo`，已有该流程时跳过，不重复造数）：
 
-1. 启动后端（`cd flow-engine-example && mvn spring-boot:run`，端口 8090）与前端（`pnpm dev:app-pc`）；
-2. 登录后页面右下角有「身份切换（演示）」：选 `department1` → 切换，页面会刷新；
-3. 以该身份发起一条流程（待办中心 → 发起流程），再切到 `department2` 发起一条；
-4. 回到「我的待办」：两条流程各自只在自己的身份下可见，列表的「身份」列显示对应标识；
-5. 切回「默认身份」可以看到此前用默认身份产生的历史记录。
+| 账号 | 密码 | 待办（审批人 · 身份） |
+|------|------|----------------------|
+| `user1`（张三） | `123456` | 张三 · 默认身份 / 张三 · `department1` |
+| `user2`（李四） | `123456` | 李四 · `department2` |
+| `admin` | `admin` | 无（三条流程的发起人） |
+
+验证步骤：
+
+1. 启动后端：`cd flow-engine-example && mvn -o spring-boot:run`（端口 8090）；
+2. 启动前端：`cd flow-frontend && pnpm -F @flow-example/app-pc dev`（开发服务器已把 `/api` 代理到 8090）；
+3. 用 `user1` / `123456` 登录 → 「待办中心」：默认身份下只有 1 条待办，「身份」列为「默认身份」；
+4. 页面右下角「身份切换（演示）」输入 `department1` → 切换（页面自动刷新）：待办变成另一条，「身份」列显示 `department1`；
+5. 切到 `department2`：待办为空——那是 `user2` 的待办，验证「同一人不同身份、不同人不同身份」都不串；
+6. 用错误身份点「办理」会被拒绝（`state.operator.notMatch`），用匹配身份才能审批通过。
 
 示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(id, identity)` /
 `findByIds(ids, identity)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。
+
