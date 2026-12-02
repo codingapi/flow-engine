@@ -21,12 +21,19 @@ public interface FlowOperatorGateway {
     }
 
     List<IFlowOperator> findByIds(List<Long> ids);
+
+    /** 按 (ids, identity) 批量取用户，default 退化为 findByIds(ids)；多身份场景需一并覆盖 */
+    default List<IFlowOperator> findByIds(List<Long> ids, String identity) {
+        return findByIds(ids);
+    }
 }
 ```
 
 引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra` 也不提供），必须由业务方提供一个 Spring Bean。
 
-> 同一人员以多个身份参与流程时（例如同时隶属两个部门），需要覆盖 `get(long, String)`，详见 [多身份参与](./operator-identity.md)。
+> 同一人员以多个身份参与流程时（例如同时隶属两个部门），需要覆盖 `get(long, String)`；
+> 流程树、人员设定等批量路径还需要覆盖 `findByIds(List<Long>, String)`，只覆盖单条会让批量路径退化为默认身份。
+> 详见 [多身份参与](./operator-identity.md) 3.2。
 
 ### 1.2 `IFlowOperator`（流程操作人）
 
