@@ -36,8 +36,7 @@ import java.util.Map;
  * 身份标识（issue #288）可视化验证数据初始化。
  *
  * <p>示例工程默认只有 admin 一个账号、没有任何流程数据，登录后待办页永远是空列表，
- * 无法直观看到「同一人员以不同身份参与流程、待办按身份隔离」的效果。这里在首次启动时
- * 生成一套最小可验证数据：
+ * 无法直观看到「同一人员以不同身份参与流程」的效果。这里在首次启动时生成一套最小可验证数据：
  *
  * <ol>
  *     <li>创建演示账号 {@code user1}（张三）、{@code user2}（李四），密码统一 {@code 123456}；</li>
@@ -51,8 +50,11 @@ import java.util.Map;
  *     </li>
  * </ol>
  *
- * <p>验证方式：用 user1 登录，在页面右下角切换身份为「默认身份」与「department1」，
- * 待办列表应分别只出现对应身份的那一条；切到「department2」应为空（那是李四的待办）。
+ * <p>验证方式（默认 {@code USER_ONLY} + 跨身份查询，issue #297）：用 user1 登录，「待办中心」应同时出现
+ * 张三 · 默认身份与 张三 · department1 两条；切换「操作身份」只改变本次操作身份（脚本上下文与留痕），
+ * 不改变列表范围——用 department1 的身份也能审批那条落在默认身份上的待办。
+ * 想验证 #288 的隔离语义，配置 {@code codingapi.flow.identity.match-mode=STRICT} 并传
+ * {@code identityScope=LOCKED}，此时列表才会只出现当前身份的那一条。
  *
  * <p>初始化是幂等的：流程编码已存在时直接跳过，不会重复造数据。
  * 不需要演示数据时可通过 {@code flow.example.identity-demo-enabled=false} 关闭。
