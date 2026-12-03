@@ -43,7 +43,7 @@ public interface IFlowOperator extends IUser {
      * 身份标识，空串表示默认身份。框架不解释语义。
      */
     default String getIdentity() {
-        return OperatorIdentity.DEFAULT;
+        return OperatorIdentity.DEFAULT.value();
     }
 }
 ```
@@ -75,7 +75,7 @@ public class User implements IFlowOperator {
 @Override
 public IFlowOperator get(long id, String identity) {
     User user = userRepository.getUserById(id);
-    if (user == null || OperatorIdentity.isDefault(identity)) {
+    if (user == null || OperatorIdentity.of(identity).isDefault()) {
         return user;
     }
     // 必须复制：直接改写实体会污染持久化上下文 / 线程缓存，导致同一 id 的两个身份互相覆盖
@@ -294,7 +294,7 @@ def run(request) {
 
 ### 4.4 办理权限判定（可配置模式）
 
-「当前用户能否办理/撤回/催办/减签某条记录」统一由 `OperatorIdentityPolicy` 判定，模式可配置：
+「当前用户能否办理/撤回/催办/减签某条记录」统一由 `OperatorIdentityContext` 判定（原 `OperatorIdentityPolicy`，issue #311 P3 改名；它只持有模式，判定规则唯一落在 `OperatorKey#matches`），模式可配置：
 
 | 模式 | 判定 | 适用 |
 |------|------|------|
@@ -333,7 +333,7 @@ def run(request) {
 
 ### 4.5 身份写入约束
 
-落库前统一经 `OperatorIdentity.validate()`：
+落库前统一经 `OperatorIdentity.of(raw).validate()`：
 
 | 约束 | 原因 |
 |------|------|
@@ -341,13 +341,13 @@ def run(request) {
 | 不含 `#` | 与待办合并键的身份后缀分隔符冲突 |
 | 不含控制字符 | 内部缓存键以控制字符拼接 |
 
-读取路径仍用宽松的 `normalize()`（仅 null → 空串），历史数据不会被校验拦住；请求入口（REST 的两个 `operatorIdentity` 参数）同样会先校验，非法值在入口即被拒绝。
+读取路径仍用宽松的 `OperatorIdentity.of(raw)`（仅把 `null`/空串归一化为默认身份，不做校验），历史数据不会被拦住；请求入口（REST 的两个 `operatorIdentity` 来源）同样会先经 `validate()` 校验，非法值在入口即被拒绝。
 
 人员分配表 `t_flow_operator_assignment` **无需改表**：身份编码在 `operatorIds` JSON 列内。全部为默认身份时保持历史格式 `[1,2,3]`；存在非默认身份时写 `[{"operatorId":2,"identity":"department1"}]`，读取端同时兼容两种格式。
 
 ### 4.6 身份匹配模式配置（issue #297）
 
-配置类 `com.codingapi.flow.properties.FlowProperties` 位于 `flow-engine-starter`，启动时由 `OperatorIdentityPolicyRegister` 写入 framework：
+配置类 `com.codingapi.flow.properties.FlowProperties` 位于 `flow-engine-starter`，启动时由 `OperatorIdentityConfigurer` 写入 framework 的 `OperatorIdentityContext`：
 
 ```properties
 # 不限制身份（starter 默认）：同一个人换身份仍可办理自己的待办
@@ -368,7 +368,7 @@ codingapi.flow.identity.match-mode=USER_ONLY
 | 存量数据 | 新列为 NULL，按默认身份读取，**无需回填** |
 | 回滚 | 仅新增 nullable 列，旧版本不映射新列，可直接回滚 |
 | 工作流定义 | 与身份无关，导入导出不受影响 |
-| 身份长度 | ≤ 64 字符（复合 key 用 `:` 拼接），入口与落库双处校验 |
+| 身份长度 | ≤ 64 字符；内部参与人键以控制字符 `U+0001` 拼接（`OperatorKey.KEY_SEPARATOR`，不对业务暴露），身份本身不允许包含 `#`（待办合并键后缀保留字符），入口与落库双处校验 |
 | 待办索引 | 实体未声明 `@Index`，大表请按 DDL 脚本手工加索引 |
 | 默认取人脚本 | issue #303 起新建节点的默认脚本返回 `OperatorKey`（创建者以发起身份参与）；存量流程定义中的旧脚本不受影响，不迁移 |
 | 办理人留痕 | issue #306 起 `handle_operator_*` 记录办理人与办理身份；存量记录为空，前端回退到 `current_operator_identity` 展示，行为与升级前一致；如需回填，按 `finish_time` 与下游 `submit_operator_*` 推断，引擎不做自动迁移 |

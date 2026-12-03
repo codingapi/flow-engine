@@ -27,7 +27,7 @@ public interface IAsyncEvent extends IEvent {}        // 异步事件标记 ← 
 
 同步/异步由 `DomainEventContext.push` 的 `instanceof` 判定：`IAsyncEvent` → 异步（线程池执行）；`ISyncEvent`/裸 `IEvent` → 同步（发布线程内联执行）。
 
-### 1.2 十一种事件
+### 1.2 十二种事件
 
 记录类事件均携带 `FlowRecord`（或当前记录）与 `boolean mock` 标记（Mock 模式为 `true`）。
 
@@ -44,6 +44,7 @@ public interface IAsyncEvent extends IEvent {}        // 异步事件标记 ← 
 | `FlowSubProcessResetEvent` | 子流程数据重置（issue #219） | `SubProcessRecord oldRecord, SubProcessRecord newRecord, long resetRecordId, IFlowOperator resetOperator, boolean mock` | `getOldRecord()` / `getNewRecord()` / `getResetRecordId()` / `getResetOperator()` / `isMock()` |
 | `FlowRecordReissueEvent` | 已完成流程二次发起（issue #272） | `FlowRecord sourceRecord, FlowRecord newRecord, IFlowOperator operator, boolean mock` | `getSourceRecord()` / `getNewRecord()` / `getOperator()` / `isMock()` |
 | `FlowRecordSaveEvent` | 流程记录保存（每条实际落库记录，issue #280） | `FlowRecord, boolean mock` | `getFlowRecord()` / `isMock()` |
+| `FlowRecordForceSyncEvent` | 运行中实例强制同步最新流程设计（issue #281） | `FlowRecord flowRecord, long oldWorkRuntimeId, long newWorkRuntimeId, boolean mock` | `getFlowRecord()` / `getOldWorkRuntimeId()` / `getNewWorkRuntimeId()` / `isMock()` |
 
 **子流程重置事件订阅须知**：
 
@@ -71,7 +72,7 @@ public class FlowRecordUrgeEvent implements IFlowEvent {
 `FlowRecord`（`flow-engine-framework/.../record/FlowRecord.java`）提供：
 
 - 基本信息：`getId()`、`getProcessId()`、`getWorkTitle()`、`getWorkCode()`、`getNodeId()`、`getNodeType()`、`getNodeName()`、`getTitle()`、`getFormData()`（`Map<String,Object>`）
-- 操作人：`getCurrentOperatorId/Name()`、`getSubmitOperatorId/Name()`、`getCreateOperatorId/Name()`、`getForwardOperatorId/Name()`
+- 操作人：`getCurrentOperatorId/Name/Identity()`、`getSubmitOperatorId/Name/Identity()`、`getCreateOperatorId/Name/Identity()`、`getForwardOperatorId/Name/Identity()`、`getHandleOperatorId/Name/Identity()`（办理人，issue #306）
 - 状态：`isTodo()`、`isDone()`、`isFinish()`、`isAutoDone()`、`isShow()`、`isNotEndNode()`、`isPendingApproval()`（待审批，含顺序审批未激活的隐藏记录）
 - 抄送标记：`isNotify()`
 - 动作：`getActionId()`、`getActionType()`、`getActionName()`、`getAdvice()`
@@ -134,6 +135,7 @@ public class EventPusher {
 | `FlowSubProcessResetService.reset()` | 被作废记录链逐条 `RevokeEvent` + 子流程重置 `SubProcessResetEvent`；重建实例经 `FlowCreateService` 推送各自的 `StartEvent` + `TodoEvent` |
 | `FlowReissueService.reissue()` | 二次发起 `ReissueEvent` + 新流程经 `FlowCreateService` 推送的 `StartEvent` + `TodoEvent` |
 | `FlowRecordSaveService.saveAll()` | 本次实际落库的每条记录 `SaveEvent`（结束节点虚拟记录不落库，不推送） |
+| `FlowForceSyncService.forceSync()` | 每个被同步实例一条 `ForceSyncEvent`（旧 → 新运行时快照 id） |
 
 > 事件在业务数据保存之后推送，且引入 starter 时会在**事务提交后**才投递给订阅方（见 4.5），保证订阅方回查到的记录已持久化。
 

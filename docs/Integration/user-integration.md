@@ -51,12 +51,18 @@ public interface IFlowOperator extends IUser {
     String getName();                                      // 用户名称
     boolean isFlowManager();                               // 流程管理员可强制干预流程
     IFlowOperator forwardOperator(GroovyScriptRequest request); // 转交审批人；无需转交返回 null
+
+    /** 身份标识，空串表示默认身份（default 方法，存量实现无需改动） */
+    default String getIdentity() {
+        return OperatorIdentity.DEFAULT.value();
+    }
 }
 ```
 
 要点：
 
 - 父接口 `IUser`（来自外部依赖 `com.codingapi.springboot:springboot-starter`）为**空标记接口**，无需实现任何方法。
+- `getIdentity()` 是 `default` 方法，返回 `null` 或空串都表示默认身份；多身份场景需覆盖它（见 [多身份参与](./operator-identity.md)）。
 - `isFlowManager()` 返回 `true` 表示流程管理员：开启干预策略时，管理员可强制审批他人待办（见 [扩展点](./extension-points.md#工作流策略)）。
 - `forwardOperator(request)` 实现「转交审批」（转办链）：返回转交目标操作人，无需转交时返回 `null`。引擎在审批时调用 `session.loadFinalForwardOperator(...)` 递归解析转交链。
 
@@ -79,7 +85,8 @@ public class GatewayContext {
 ```
 
 - **注入方式**：`GatewayContext.getInstance().setFlowOperatorGateway(bean)`，由 starter 的 `GatewayContextRegister`（`InitializingBean`）在启动时执行。
-- **线程缓存** `FlowOperatorLocalThreadCache`（`flow-engine-framework/.../cache/FlowOperatorLocalThreadCache.java`）：`ThreadLocal<Map<Long, IFlowOperator>>`，未命中时调用网关并回写；`find` 会过滤 null/<=0 的 id、去重、保序返回（保证多人审批顺序稳定）。`FlowService` 每个操作入口都会 `clear()` 该缓存。
+- **线程缓存** `FlowOperatorLocalThreadCache`（`flow-engine-framework/.../cache/FlowOperatorLocalThreadCache.java`）：`ThreadLocal<Map<...>>`，未命中时调用网关并回写；`find` 会过滤 null/<=0 的 id、去重、保序返回（保证多人审批顺序稳定）。缓存键由 `OperatorKey#key()` 生成，**含身份**。`FlowService` 每个操作入口都会 `clear()` 该缓存。
+- **带身份的读取**：`GatewayContext.getFlowOperator(userId, identity)` / `findByIds(ids, identity)` 是新增重载；批量结果身份不符时会逐条回退单条按身份回查（见 [多身份参与](./operator-identity.md) 3.2）。
 
 ## 3. 集成示例（完整可运行）
 

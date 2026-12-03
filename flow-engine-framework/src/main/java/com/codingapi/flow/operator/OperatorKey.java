@@ -6,7 +6,7 @@ package com.codingapi.flow.operator;
  * <p>同一个人员可以以不同身份参与流程，因此凡是「指向某个参与人」的持久化数据或批量参数，
  * 都不能只保存人员 id。该类型用于人员分配（发起人设定 / 审批人设定）等需要显式携带身份的场景。
  *
- * <p>本类是「参与人」这一概念的<b>唯一载体</b>（见 {@code docs/conventions/domain/operator-identity.md}）：
+ * <p>本类是「参与人」这一概念的<b>唯一载体</b>（见 {@code docs/capabilities/flow-engine-framework/operator-identity.md}）：
  * <ul>
  *     <li>{@link #matches(OperatorKey, OperatorIdentityMatchMode)} —— 「是否同一个人」的唯一判定入口；</li>
  *     <li>{@link #key(OperatorIdentityMatchMode)} —— 参与人键（缓存键 / Map 键 / 去重键）的唯一生成点；</li>

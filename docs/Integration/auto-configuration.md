@@ -17,12 +17,12 @@
 
 | @Bean | 依赖 | 作用 |
 |---|---|---|
-| `OperatorIdentityPolicyRegister` | `FlowProperties` | 启动时把 `codingapi.flow.identity.match-mode` 写入 framework 的 `OperatorIdentityPolicy`（issue #297） |
+| `OperatorIdentityConfigurer` | `FlowProperties` | 启动时把 `codingapi.flow.identity.match-mode` 写入 framework 的 `OperatorIdentityContext`（issue #297 / #311 P3） |
 | `NodeViewJavaScriptCacheContextRegister` | **`NodeViewJavaScriptRepository`** | 构造器内执行 `NodeViewJavaScriptCacheContext.getInstance().setNodeViewJavaScriptRepository(repo)`（15 分钟缓存上下文） |
 | `GatewayContextRegister` | **`FlowOperatorGateway`** | 把操作人网关灌入 `GatewayContext` 单例（`InitializingBean`） |
 | `FlowScriptContextRegister` | `ApplicationContext` + **`FlowOperatorGateway`** + `FlowRecordRepository` | 给 `FlowScriptContext` 单例设置 `IBeanFactory`（转发 Spring 容器，脚本 `$bind` 依赖） |
 | `RepositoryHolderContextRegister` | `WorkflowService` + `FlowRecordService` + 6 个仓储 + `GatewayContextRegister` | 把 8 个依赖灌入 `RepositoryHolderContext` 单例（`InitializingBean`） |
-| `SpringFlowEventPublisher` | `ApplicationContext` | 事务提交后投递 + 按流程 id 分区串行（可用 `codingapi.flow.event.ordered=false` 关闭，关闭后回退事件框架直投） |
+| `SpringFlowEventPublisher` | `ApplicationContext` | 事务提交后投递 + 按流程 id 分区串行（可用 `codingapi.flow.event.ordered=false` 关闭，关闭后回退事件框架直投；`IFlowEvent.eventKey()` 默认取 `processId`，强制同步/子流程重置事件取主流程 id） |
 | `FlowRecordService` | `FlowTodoRecordRepository` + `FlowTodoMergeRepository` + `FlowRecordRepository` | 记录服务 Bean |
 | `WorkflowService` | `WorkflowVersionRepository` + `WorkflowRepository` + `WorkflowRuntimeRepository` | 流程设计服务 Bean |
 | `FlowService` | `RepositoryHolderContextRegister`（仅保证顺序） | `new FlowService(RepositoryHolderContext.getInstance())`，业务入口 |
@@ -33,11 +33,11 @@
 全部位于 `flow-engine-starter/src/main/java/com/codingapi/flow/register/`，均实现 `InitializingBean`：
 
 ```java
-// OperatorIdentityPolicyRegister（issue #297）
+// OperatorIdentityConfigurer（issue #297 / #311 P3）
 @Override
 public void afterPropertiesSet() {
     // framework 不依赖 Spring，模式通过静态持有者传递
-    OperatorIdentityPolicy.setMatchMode(flowProperties.getIdentity().getMatchMode());
+    OperatorIdentityContext.getInstance().use(flowProperties.getIdentity().getMatchMode());
 }
 
 // GatewayContextRegister
@@ -83,7 +83,7 @@ public void afterPropertiesSet() {
 | 1 | `FlowOperatorGateway` | 对接应用用户体系（`get`/`findByIds`） | `GatewayContextRegister` → `GatewayContext`；同时被 `FlowScriptContextRegister`、api Controller 依赖 |
 | 2 | `IFlowOperator` 实现类 | 用户实体/DTO | 由 Gateway 返回，经 `FlowOperatorLocalThreadCache` 缓存 |
 | 3 | `NodeViewJavaScriptRepository` | 节点视图 JS 持久化（infra 无实现） | `NodeViewJavaScriptCacheContextRegister` 构造器 |
-| 4 | 11 个仓储接口实现 | 引入 `flow-engine-starter-infra` 则自动提供；否则自行实现 | `RepositoryHolderContextRegister` / `FlowRecordService` / `WorkflowService` |
+| 4 | 13 个仓储接口实现 | 引入 `flow-engine-starter-infra` 则自动提供；否则自行实现 | `RepositoryHolderContextRegister` / `FlowRecordService` / `WorkflowService` |
 | 5 | `GroovyScriptRepository` + `TempGroovyScriptRepository` | 脚本持久化 SPI（外部 starter-script） | 自注册到对应 `*RepositoryContext` 单例 |
 
 ### 可选（有默认实现 / 按需替换）

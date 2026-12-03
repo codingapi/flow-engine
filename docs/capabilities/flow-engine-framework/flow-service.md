@@ -21,6 +21,8 @@ symbols:
   - FlowDeleteService
   - FlowSubProcessResetService
   - FlowSubProcessResultService
+  - FlowReissueService
+  - FlowForceSyncService
   - SubProcessSessionFactory
   - OperatorAssignmentService
   - WorkflowGroovyScriptUtils
@@ -31,7 +33,7 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 
 提供流程引擎的业务服务层，将复杂的流程操作封装为高内聚的服务接口，解决以下问题：
 
-- **流程操作入口**：`FlowService` 作为流程审批操作的统一入口，支持创建、审批、撤销、删除、催办、子流程重置
+- **流程操作入口**：`FlowService` 作为流程审批操作的统一入口，支持创建、审批、撤销、删除、催办、子流程重置、二次发起、强制同步
 - **流程设计管理**：`WorkflowService` 管理流程定义的 CRUD 和版本操作
 - **职责分离**：每种操作由独立的 Service 实现（如 `FlowActionService`、`FlowCreateService`），保持单一职责
 - **线程安全**：每次操作前通过 `FlowOperatorLocalThreadCache.clear()` 与 `FlowRuntimeScriptLocalCache.clear()` 清理线程缓存
@@ -50,6 +52,8 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 | `detail(FlowDetailRequest)` | 查询流程详情 |
 | `processNodes(FlowProcessNodeRequest)` | 查询流程节点记录 |
 | `resetSubProcess(FlowSubProcessResetRequest)` | 子流程数据重置（独立接口，REST 端点 `POST /api/cmd/record/subProcess/reset`） |
+| `reissue(FlowReissueRequest)` | 已完成流程二次发起（仅流程管理员，REST 端点 `POST /api/cmd/record/reissue`），返回新流程记录 id |
+| `forceSync(FlowForceSyncRequest)` | 运行中实例强制同步最新流程设计（REST 端点 `POST /api/cmd/record/forceSync`），返回每个实例的同步结果 |
 
 ### WorkflowService — 流程设计管理
 
@@ -74,8 +78,10 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 | `FlowRecordSaveService` | 保存流程记录和待办合并关系，并按实际落库记录推送 `FlowRecordSaveEvent`（issue #280） |
 | `FlowSubProcessResetService` | 子流程数据重置（旧聚合组作废、实例继承/重建） |
 | `FlowSubProcessResultService` | 子流程完成后回写父流程并生成待办/已办 |
+| `FlowReissueService` | 已完成流程二次发起：复制源流程表单与人员设定，新流程停在开始节点 |
+| `FlowForceSyncService` | 运行中实例强制同步最新流程设计：校验结构一致性后换绑运行时快照 |
 | `SubProcessSessionFactory` | 子流程会话构建（按聚合组/实例定位记录） |
-| `OperatorAssignmentService` | 操作者分配服务 |
+| `OperatorAssignmentService` | 操作者分配服务（实例对象，构造注入 `FlowSession`，提供 `hasAssignment` / `assign`） |
 
 ## 使用实例
 

@@ -4,7 +4,7 @@
 
 ## 项目概述
 
-Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3.5.9 构建（当前版本 0.1.0-SNAPSHOT）。
+Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3.5.9 构建（当前版本 0.3.0-SNAPSHOT）。
 
 ### 核心模块
 
@@ -36,7 +36,7 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 
 ### 服务编排模式（FlowService）
 
-`FlowService`（`flow-engine-framework/.../service/FlowService.java`）是 `@Transactional` 业务入口，共 8 个入口方法（detail / processNodes / create / action / revoke / delete / urge / resetSubProcess）。**每个流程操作对应一个独立的 `FlowXxxService`**（`FlowCreateService` / `FlowActionService` / `FlowRevokeService` / `FlowDeleteService` / `FlowUrgeService` / `FlowDetailService` / `FlowProcessNodeService` / `FlowSubProcessResetService` / `FlowSubProcessResultService` / `FlowDelayTriggerService` / `OperatorAssignmentService` 等），通过 `IRepositoryHolder` 注入依赖，且每次操作前调用 `FlowOperatorLocalThreadCache.getInstance().clear()` 与 `FlowRuntimeScriptLocalCache` 清理线程缓存。新增流程操作应沿用此模式：新建 `FlowXxxService(request, repositoryHolder)`，并在 `FlowService` 暴露一个入口方法。
+`FlowService`（`flow-engine-framework/.../service/FlowService.java`）是 `@Transactional` 业务入口，共 10 个入口方法（detail / processNodes / create / action / revoke / delete / urge / resetSubProcess / reissue / forceSync）。**每个流程操作对应一个独立的 `FlowXxxService`**（`FlowCreateService` / `FlowActionService` / `FlowRevokeService` / `FlowDeleteService` / `FlowUrgeService` / `FlowDetailService` / `FlowProcessNodeService` / `FlowSubProcessResetService` / `FlowSubProcessResultService` / `FlowReissueService` / `FlowForceSyncService` / `FlowDelayTriggerService` / `OperatorAssignmentService` 等），通过 `IRepositoryHolder` 注入依赖，且每次操作前调用 `FlowOperatorLocalThreadCache.getInstance().clear()` 与 `FlowRuntimeScriptLocalCache` 清理线程缓存。新增流程操作应沿用此模式：新建 `FlowXxxService(request, repositoryHolder)`，并在 `FlowService` 暴露一个入口方法。
 
 ### 仓储持有者（IRepositoryHolder）
 
@@ -62,9 +62,9 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 - `ActionManager` 持有节点动作
 - 节点类型常量见 `StartNode.NODE_TYPE`（= `NodeType.START.name()`），`FlowRecord.isNodeType(String)` 用于按类型判定
 
-### 事件（IFlowEvent + EventPusher）
+### 事件（IFlowEvent + FlowEventPublisher）
 
-9 种事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销（`FlowRecordRevokeEvent`）/ 删除（`FlowRecordDeleteEvent`）/ 减签（`FlowRecordReduceAuditEvent`）/ 子流程重置（`FlowSubProcessResetEvent`）。操作完成后用 `EventPusher.push(event)` 推送；记录类事件携带 `FlowRecord` + `mock` 标记，重置事件携带新旧聚合组快照。外部可用 Spring `@EventListener` 订阅。
+12 种事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销（`FlowRecordRevokeEvent`）/ 删除（`FlowRecordDeleteEvent`）/ 减签（`FlowRecordReduceAuditEvent`）/ 子流程重置（`FlowSubProcessResetEvent`）/ 二次发起（`FlowRecordReissueEvent`）/ 保存（`FlowRecordSaveEvent`）/ 强制同步（`FlowRecordForceSyncEvent`）。操作完成后用 `FlowEventPublisher.push(event)` 推送（**禁止**直接调用 `EventPusher`）；引入 starter 时由 `SpringFlowEventPublisher` 保证「事务提交后投递 + 按 `eventKey()` 分区串行」，未注册实现时自动回退 `EventPusher`。记录类事件携带 `FlowRecord` + `mock` 标记，重置事件携带新旧聚合组快照。外部可用 Spring `@EventListener` 订阅。
 
 ### API 模块划分
 
@@ -103,6 +103,7 @@ cd flow-engine-example && mvn spring-boot:run
 ### 基本规范
 
 - **与用户沟通及编写文档时，所有内容必须使用中文表述**
+- **修改任何文档前必须先读 [文档编写与维护规范](./docs/conventions/docs/documentation.md)**：四类文档各有唯一归属，过程记录不入 `conventions/`，代码是唯一事实源
 - **在每次修改代码以后，要执行本地化的编译验证确保代码没有错误**
 - Java 代码遵循 Spring Boot 规范
 
@@ -122,16 +123,14 @@ cd flow-engine-example && mvn spring-boot:run
 
 ### 多身份（Operator Identity）
 
-改 `com.codingapi.flow.operator` 或任何涉及「人员 + 身份」的代码前，必须遵守 [docs/conventions/domain/operator-identity.md](./docs/conventions/domain/operator-identity.md)。四条硬线：
+改 `com.codingapi.flow.operator` 或任何涉及「人员 + 身份」的代码前，必须先读 [多身份参与模型](./docs/capabilities/flow-engine-framework/operator-identity.md)。四条硬线：
 
 - **不得新增** `(long operatorId, String identity)` 形式的公开签名，一律传 `OperatorKey`；
 - 「是否同一参与人」只允许调 `OperatorKey#matches(..., mode)`，禁止内联 id/identity 比较；
 - 参与人键（缓存键 / Map 键 / 去重键）只允许由 `OperatorKey#key()` 产生，禁止自行拼字符串；
 - 匹配模式只能改变**判定**，不得在方法体里读 `matchMode()` 去改变**数据格式**（待办合并键、响应去重键）。
 
-提交前四问见规范正文；分批改造顺序 P1 相等收敛 → P2 键收敛 → P3 模式策略化 → P4 对象化 → P5 类型化，每批行为零变化且断言不改。
-
-存量待改造清单见 issue #309，样板改造见 issue #308。
+接入方式与落库口径见 [集成说明](./docs/Integration/operator-identity.md)。
 
 ### 测试规范
 

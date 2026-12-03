@@ -260,7 +260,7 @@ Workflow（流程定义）
 
 4. **静态方法只用于两类场景。**
    - 无状态纯计算：`Math.max`、`isNumeric(String)`
-   - 类型自身的语义：`OperatorKey.of(...)`、`OperatorIdentity.normalize(...)`
+   - 类型自身的语义：`OperatorKey.of(...)`、`OperatorIdentity.of(...)`
 
    凡是要读外部状态、要回查、要抛业务异常的，都不属于这两类。
 
@@ -373,7 +373,7 @@ E 可验证
 |---|---|---|
 | `XxxContext` / `XxxCache` / `XxxRegistry` 单例 | 全局唯一状态持有者，`getInstance()` 是唯一入口 | `RepositoryHolderContext`、`FlowRuntimeScriptLocalCache` |
 | `XxxFactory` / `XxxBuilder` | 静态方法只负责创建对象，不承载业务行为 | `NodeFactory`、`ActionBuilder` |
-| 值对象自身的语义 | 行为与类型强内聚，无外部依赖 | `OperatorKey.of/ofDefault`、`OperatorIdentity.normalize` |
+| 值对象自身的语义 | 行为与类型强内聚，无外部依赖 | `OperatorKey.of/ofDefault`、`OperatorIdentity.of` |
 | 枚举 / 常量类 | 无行为 | `OperatorIdentityMatchMode` |
 | 框架要求的空构造 | 序列化 / `IMapConvertor` 反射需要 | `ActionDisplay`、实体类 |
 | 单入口、无依赖的算法 | 只有 1 个公有方法，签名即语义 | `WorkflowStructureVerifier.compare` |
