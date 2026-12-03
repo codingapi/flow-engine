@@ -100,20 +100,35 @@ public IFlowOperator get(long id, String identity) {
 
 ### 3.3 请求声明身份
 
-REST 接口支持 `operatorIdentity` 参数（与 `operatorId` 对称）：未传时取当前登录操作者的身份；若同时用 `operatorId`
-覆盖了人员，身份归默认身份（避免出现「人员与身份错配」的副本）。
+REST 接口通过**请求头** `X-Operator-Identity` 声明当前身份（issue #301）：未传时取当前登录操作者的身份；
+若同时用 `operatorId` 覆盖了人员，身份归默认身份（避免出现「人员与身份错配」的副本）。
+显式选择「默认身份」时传空值（`X-Operator-Identity:`），与「未携带」区分。
+
+> ⚠️ **不要用 query 参数 `operatorIdentity` 传身份**：引擎的部分查询接口（如 `/api/query/workflow/list`）
+> 用 `SearchRequest` 接收请求，会把所有 query 参数当作实体过滤字段解析，多一个 `operatorIdentity` 就会抛
+> `Field operatorIdentity not found in class hierarchy`，页面直接 500。
+> 为兼容旧调用方，服务端仍保留 query 读取（非 `SearchRequest` 接口可用），但请求头优先。
 
 ```bash
 # 以 department1 的身份发起（身份随记录落库：create_operator_identity）
-curl -X POST 'http://host/api/cmd/record/create?operatorIdentity=department1' \
+curl -X POST 'http://host/api/cmd/record/create' \
+     -H 'X-Operator-Identity: department1' \
      -H 'Content-Type: application/json' -d '{...}'
 
-# 查看待办：默认跨身份，operatorIdentity 只是「本次操作身份」上下文，不影响返回范围
-curl 'http://host/api/query/record/todo?operatorId=1&operatorIdentity=department1'
+# 查看待办：默认跨身份，X-Operator-Identity 只是「本次操作身份」上下文，不影响返回范围
+curl 'http://host/api/query/record/todo?operatorId=1' -H 'X-Operator-Identity: department1'
 
 # 只想看「落在 department1 下」的待办时，显式锁定身份（见 4.3）
-curl 'http://host/api/query/record/todo?operatorId=1&operatorIdentity=department1&identityScope=LOCKED'
+curl 'http://host/api/query/record/todo?operatorId=1' \
+     -H 'X-Operator-Identity: department1' \
+     -H 'X-Identity-Scope: LOCKED'
 ```
+
+| 请求头 | 取值 | 说明 |
+|---|---|---|
+| `X-Operator-Identity` | 身份标识 / 空串 | 当前操作/查看的身份，空串表示显式默认身份 |
+| `X-Identity-Scope` | `ALL` / `LOCKED` | 查询范围：默认跨身份，`LOCKED` 只看当前身份 |
+| `X-Lock-Identity` | `true` / `false` | `X-Identity-Scope` 的等价简写 |
 
 编程式 API 中对应各请求对象的 `operatorIdentity` 字段：
 
