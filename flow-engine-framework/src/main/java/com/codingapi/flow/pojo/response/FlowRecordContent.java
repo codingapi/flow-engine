@@ -1,5 +1,6 @@
 package com.codingapi.flow.pojo.response;
 
+import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.record.FlowTodoRecord;
 import lombok.Data;
@@ -61,6 +62,11 @@ public class FlowRecordContent {
     private String currentOperatorName;
 
     /**
+     * 当前审批人身份标识（issue #288），空串表示默认身份
+     */
+    private String currentOperatorIdentity;
+
+    /**
      * 提交审批人Id
      */
     private Long submitOperatorId;
@@ -69,6 +75,11 @@ public class FlowRecordContent {
      * 提交审批人名称
      */
     private String submitOperatorName;
+
+    /**
+     * 提交审批人身份标识（issue #288）
+     */
+    private String submitOperatorIdentity;
 
     /**
      * 创建时间
@@ -83,6 +94,26 @@ public class FlowRecordContent {
      * 发起者名称
      */
     private String createOperatorName;
+
+    /**
+     * 发起者身份标识（issue #288）
+     */
+    private String createOperatorIdentity;
+
+    /**
+     * 办理人Id（issue #306），记录办结时的实际办理人
+     */
+    private Long handleOperatorId;
+
+    /**
+     * 办理人名称（issue #306）
+     */
+    private String handleOperatorName;
+
+    /**
+     * 办理人身份标识（issue #306），空串表示默认身份
+     */
+    private String handleOperatorIdentity;
 
     /**
      * 合并记录id,当存在合并记录数据时待办记录数量不会增加，内容会更新至最新的待办数据信息。
@@ -137,11 +168,17 @@ public class FlowRecordContent {
         content.setReadTime(record.getReadTime());
         content.setCurrentOperatorId(record.getCurrentOperatorId());
         content.setCurrentOperatorName(record.getCurrentOperatorName());
+        content.setCurrentOperatorIdentity(OperatorIdentity.of(record.getCurrentOperatorIdentity()).value());
         content.setSubmitOperatorId(record.getSubmitOperatorId());
         content.setSubmitOperatorName(record.getSubmitOperatorName());
+        content.setSubmitOperatorIdentity(OperatorIdentity.of(record.getSubmitOperatorIdentity()).value());
         content.setCreateTime(record.getCreateTime());
         content.setCreateOperatorId(record.getCreateOperatorId());
         content.setCreateOperatorName(record.getCreateOperatorName());
+        content.setCreateOperatorIdentity(OperatorIdentity.of(record.getCreateOperatorIdentity()).value());
+        content.setHandleOperatorId(record.getHandleOperatorId());
+        content.setHandleOperatorName(record.getHandleOperatorName());
+        content.setHandleOperatorIdentity(OperatorIdentity.of(record.getHandleOperatorIdentity()).value());
         content.setMergeable(record.isMergeable());
         content.setRecordId(record.getId());
         content.setTimeoutTime(record.getTimeoutTime());
@@ -164,11 +201,14 @@ public class FlowRecordContent {
         content.setReadTime(todoRecord.getReadTime());
         content.setCurrentOperatorId(todoRecord.getCurrentOperatorId());
         content.setCurrentOperatorName(todoRecord.getCurrentOperatorName());
+        content.setCurrentOperatorIdentity(OperatorIdentity.of(todoRecord.getCurrentOperatorIdentity()).value());
         content.setSubmitOperatorId(todoRecord.getSubmitOperatorId());
         content.setSubmitOperatorName(todoRecord.getSubmitOperatorName());
+        content.setSubmitOperatorIdentity(OperatorIdentity.of(todoRecord.getSubmitOperatorIdentity()).value());
         content.setCreateTime(todoRecord.getCreateTime());
         content.setCreateOperatorId(todoRecord.getCreateOperatorId());
         content.setCreateOperatorName(todoRecord.getCreateOperatorName());
+        content.setCreateOperatorIdentity(OperatorIdentity.of(todoRecord.getCreateOperatorIdentity()).value());
         content.setTodoKey(todoRecord.getTodoKey());
         content.setMargeCount(todoRecord.getMargeCount());
         content.setMergeable(todoRecord.isMergeable());

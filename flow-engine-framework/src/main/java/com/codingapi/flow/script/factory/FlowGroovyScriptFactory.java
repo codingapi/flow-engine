@@ -157,8 +157,13 @@ public class FlowGroovyScriptFactory {
         String key = FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey();
         String description = """
                 <strong>匹配人员列表脚本</strong>
-                传入对象为 <code>GroovyScriptRequest</code> 对象，返回数据格式为 <code>List&lt;Long&gt;</code> 类型，即 <code>long[]</code> 数组格式，每一个 <code>long</code> 的 id 数据为一个人员的 id，示例格式为 <code>[1,2,3]</code>。
-                返回的人员 id 将会作为匹配人员信息，作为流程的审批者。
+                传入对象为 <code>GroovyScriptRequest</code> 对象，返回数据格式支持三种，且允许在同一列表中混用：
+                <ul>
+                <li><code>List&lt;Long&gt;</code>：人员 id 列表（默认身份），示例 <code>[1,2,3]</code>；</li>
+                <li><code>List&lt;OperatorKey&gt;</code>：带身份的人员标识，示例 <code>[request.getCreatedOperatorKey()]</code>、<code>[$bind.getOperatorKey(2,'department1')]</code>；</li>
+                <li><code>List&lt;IFlowOperator&gt;</code>：操作者对象，直接采用且不回查，示例 <code>[$bind.getOperatorByIdentity(2,'department1')]</code>、<code>request.findPreviousNodeOperators()</code>。</li>
+                </ul>
+                返回的人员将会作为该节点的审批者，身份随记录落库。
                 """;
 
         GroovyScript groovyScript = GroovyScript.builder(key)
@@ -203,10 +208,11 @@ public class FlowGroovyScriptFactory {
         String description = """
                 <strong>异常触发脚本</strong>
                 脚本说明：所谓的异常脚本，是指流程在执行时没有匹配到审批人员时触发的情况。
-                传入对象为 <code>GroovyScriptRequest</code> 对象，返回数据格式为 <code>Object</code> 类型，实际支持两种数据结构：
+                传入对象为 <code>GroovyScriptRequest</code> 对象，返回数据格式为 <code>Object</code> 类型，实际支持以下数据结构：
                 <ul>
                 <li><strong>String 格式</strong>：对应的节点 id（<code>nodeId</code>）。当返回字符串类型的节点 id 时，出现异常时会跳转到对应的节点上执行审批。</li>
-                <li><strong>List&lt;Long&gt; 格式</strong>：即 <code>long[]</code> 格式，示例：<code>return [1,2,3]</code>。当返回 <code>List&lt;Long&gt;</code> 格式时，代表指定审批人员，即当异常时将会将这个流程转交给指定的这些人员来审批。</li>
+                <li><strong>人员列表格式</strong>：支持 <code>List&lt;Long&gt;</code>（默认身份，示例 <code>return [1,2,3]</code>）、<code>List&lt;OperatorKey&gt;</code>（带身份，示例 <code>return [request.getCreatedOperatorKey()]</code>）、<code>List&lt;IFlowOperator&gt;</code>（对象直接采用，示例 <code>return [$bind.getOperatorByIdentity(2,'department1')]</code>）。当返回人员列表时，代表指定审批人员，即当异常时将会将这个流程转交给指定的这些人员来审批。</li>
+                <li><strong>Map 格式</strong>：<code>[type:'prompt', message:'...']</code> 异常提示，或 <code>[type:'node', node:'节点id']</code>、<code>[type:'operators', operators:[...]]</code> 显式声明类型。</li>
                 </ul>
                 """;
 

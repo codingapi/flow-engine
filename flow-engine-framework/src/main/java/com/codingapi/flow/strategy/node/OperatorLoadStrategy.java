@@ -3,8 +3,11 @@ package com.codingapi.flow.strategy.node;
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.script.node.OperatorLoadScript;
+import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.IRepositoryHolder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -51,18 +54,17 @@ public class OperatorLoadStrategy extends BaseStrategy {
     public OperatorManager loadOperators(FlowSession flowSession) {
         if (selectType == OperatorSelectType.INITIATOR_SELECT
                 || selectType == OperatorSelectType.APPROVER_SELECT) {
-            // 从持久化存储中读取预先分配的操作人 ID 列表
+            // 从持久化存储中读取预先分配的操作人（含身份，issue #288 衍生 / #292）
             String processId = flowSession.getCurrentRecord() != null
                     ? flowSession.getCurrentRecord().getProcessId()
                     : null;
             String nodeId = flowSession.getCurrentNode().getId();
             if (processId != null) {
-                List<Long> operatorIds = flowSession.getRepositoryHolder()
-                        .findAssignedOperatorIds(processId, nodeId);
-                if (!operatorIds.isEmpty()) {
-                    List<IFlowOperator> operators = flowSession.getRepositoryHolder()
-                            .findOperatorByIds(operatorIds);
-                    return new OperatorManager(operators);
+                List<OperatorKey> assignedOperators = flowSession.getRepositoryHolder()
+                        .findAssignedOperators(processId, nodeId);
+                if (!assignedOperators.isEmpty()) {
+                    return new OperatorManager(this.loadAssignedOperators(
+                            flowSession.getRepositoryHolder(), assignedOperators));
                 }
             }
             // 未找到分配数据时返回空列表（触发 errorTrigger 逻辑）
@@ -70,6 +72,17 @@ public class OperatorLoadStrategy extends BaseStrategy {
         }
         // 默认 SCRIPT 模式
         return new OperatorManager(operatorLoadScript.execute(flowSession));
+    }
+
+    /**
+     * 按 {@code (人员id, 身份)} 加载已分配的操作人（issue #288 衍生 / #292）。
+     *
+     * <p>回查逻辑统一由 {@link OperatorScriptResultResolver} 提供：按身份分组批量回查，
+     * 返回顺序与分配顺序一致，保证多人审批的执行顺序稳定。
+     */
+    private List<IFlowOperator> loadAssignedOperators(IRepositoryHolder repositoryHolder,
+                                                      List<OperatorKey> assignedOperators) {
+        return new OperatorScriptResultResolver(repositoryHolder, "operatorAssignment").resolve(assignedOperators);
     }
 
     /**

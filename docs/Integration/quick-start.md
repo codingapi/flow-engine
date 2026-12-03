@@ -12,28 +12,28 @@
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.3.0-SNAPSHOT</version>
     </dependency>
 
     <!-- JPA 仓储实现（提供 11 张 t_flow_* 表与仓储 Bean） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-infra</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.3.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 命令 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-api</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.3.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 查询 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-query</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.3.0-SNAPSHOT</version>
     </dependency>
 </dependencies>
 ```
@@ -135,13 +135,15 @@ long recordId = flowService.create(request);      // 返回首条流程记录 id
 ## 7. 审批流转
 
 ```java
+import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.response.ActionResponse;
 
 FlowActionRequest actionRequest = new FlowActionRequest();
 actionRequest.setRecordId(recordId);
-actionRequest.setOperatorId(1001L);
-// advice: actionId + advice 文本 + 可选 forwardOperators/backNodeId 等
+actionRequest.setFormData(Map.of("days", 3));
+// 操作人经 advice 传入（FlowActionRequest 本身没有 operatorId 字段）
+actionRequest.setAdvice(new FlowAdviceBody(passActionId, "同意", 1001L));
 ActionResponse response = flowService.action(actionRequest);
 ```
 

@@ -73,6 +73,19 @@ ScriptRegistryContext.getInstance().setRegistry(new IScriptRegistry() {
 });
 ```
 
+### 异常触发脚本（errorTrigger）返回格式
+
+节点取人为空时执行，按返回值分流为三种处理方式（前两种为历史能力，`prompt` 为 issue #296 新增）：
+
+| 返回值 | 处理方式 | 说明 |
+|---|---|---|
+| `[type:'prompt', message:'...']` | 异常提示 | 阻断本次操作并展示文案，事务回滚；默认脚本即此形式 |
+| `[type:'node', node:'节点id']` | 指定节点 | 跳转到指定节点继续办理 |
+| `[type:'operators', operators:[1,2]]` | 指定人员 | 使用给定人员兜底，继续生成记录 |
+| `'节点id'` / `[1,2]` / `1` | 兼容写法 | 依次等价于 `node` / `operators` / 单个人员，历史脚本无需改动 |
+
+Map 未声明 `type` 时按 `message` → `node` → `operators` 的顺序推断。`@SCRIPT_META` 应与返回类型一致（如 `{"type":"prompt"}`），设计器据此渲染配置面板；`getErrorTriggerScript()` 的默认实现返回「异常提示」，业务方可通过 `ScriptRegistryContext#setRegistry` 整体覆盖文案或改为其他处理方式。
+
 ### 脚本执行上下文
 
 `FlowScriptContext` 承载脚本的 `$bind` 上下文，内部持有 `IBeanFactory` 字段并委托其实现（具体实现由 starter 的 `FlowScriptContextRegister` 装配），供 Groovy 脚本以 `$bind.getBean(...)`、`$bind.getRecordById(...)`、`$bind.getOperatorById(...)` 等方式访问 Spring 容器中的 Bean、流程记录与操作者信息；脚本的实际执行由 `FlowScriptRuntimeContext` 结合 spring-boot 的 `GroovyScript` 完成。

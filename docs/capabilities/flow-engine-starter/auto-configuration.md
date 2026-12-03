@@ -35,7 +35,7 @@ content_hash: cead1cab34f0a1357e650ae764b4f008247c530ad9b4eff0cd0ffeb9c93d44e3
 
 | 模块 | AutoConfiguration 职责 |
 |------|----------------------|
-| `flow-engine-starter` | 注册 8 个 Bean：`NodeViewJavaScriptCacheContextRegister`、`FlowDelayTaskRunner`、`GatewayContextRegister`、`FlowScriptContextRegister`、`RepositoryHolderContextRegister`、`FlowRecordService`、`WorkflowService`、`FlowService` |
+| `flow-engine-starter` | 注册 10 个 Bean：`OperatorIdentityConfigurer`、`NodeViewJavaScriptCacheContextRegister`、`FlowDelayTaskRunner`、`GatewayContextRegister`、`FlowScriptContextRegister`、`RepositoryHolderContextRegister`、`SpringFlowEventPublisher`、`FlowRecordService`、`WorkflowService`、`FlowService` |
 | `flow-engine-starter-api` | 注册 REST Controller（`WorkflowController` 等） |
 | `flow-engine-starter-infra` | 注册 JPA Repository 实现、数据库实体 |
 | `flow-engine-starter-query` | 注册查询服务（`FlowRecordQueryService` 等） |

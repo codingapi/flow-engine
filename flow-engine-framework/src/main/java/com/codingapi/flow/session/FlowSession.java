@@ -11,16 +11,19 @@ import com.codingapi.flow.form.permission.FormFieldPermission;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
+import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.workflow.Workflow;
 import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -156,6 +159,37 @@ public class FlowSession {
      * @return 上一节点的审批人员Id列表，无法确定时返回空列表
      */
     public List<Long> loadPreviousNodeOperatorIds() {
+        return findPreviousNodeRecords()
+                .stream()
+                .map(FlowRecord::getCurrentOperatorId)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    /**
+     * 获取上一节点的审批人员列表（含身份，issue #303）。
+     *
+     * <p>记录筛选口径与 {@link #loadPreviousNodeOperatorIds()} 完全一致（直接前驱 + 排除自动跳过），
+     * 区别是保留记录的 {@code currentOperatorIdentity}，按 {@code (人员id, 身份)} 回查操作者，
+     * 供取人脚本复用前序节点审批人时不再退化为默认身份。
+     *
+     * @return 上一节点的审批人员列表，无法确定时返回空列表
+     */
+    public List<IFlowOperator> loadPreviousNodeOperators() {
+        List<OperatorKey> operatorKeys = findPreviousNodeRecords()
+                .stream()
+                .map(record -> OperatorKey.of(record.getCurrentOperatorId(), record.getCurrentOperatorIdentity()))
+                .distinct()
+                .sorted(Comparator.comparingLong(OperatorKey::operatorId).thenComparing(OperatorKey::identity))
+                .toList();
+        return new OperatorScriptResultResolver(repositoryHolder, "previousNode").resolve(operatorKeys);
+    }
+
+    /**
+     * 查询上一节点实际审批过的流程记录：直接前驱校验 + 排除自动跳过（issue #188 / #303）。
+     */
+    private List<FlowRecord> findPreviousNodeRecords() {
         if (currentRecord == null || currentNode == null) {
             return List.of();
         }
@@ -174,9 +208,6 @@ public class FlowSession {
         return repositoryHolder.findCurrentNodeRecords(nodeInstanceFromId, currentRecord.getNodeId())
                 .stream()
                 .filter(record -> !record.isAutoDone())
-                .map(FlowRecord::getCurrentOperatorId)
-                .distinct()
-                .sorted()
                 .toList();
     }
 

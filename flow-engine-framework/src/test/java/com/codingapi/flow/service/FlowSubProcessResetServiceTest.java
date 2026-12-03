@@ -23,6 +23,8 @@ import com.codingapi.flow.node.nodes.ParallelBranchNode;
 import com.codingapi.flow.node.nodes.ParallelNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.node.nodes.SubProcessNode;
+import com.codingapi.flow.operator.OperatorIdentityMatchMode;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -56,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -112,6 +115,11 @@ class FlowSubProcessResetServiceTest {
         Field field = clazz.getDeclaredField("context");
         field.setAccessible(true);
         field.set(instance, null);
+    }
+
+    @AfterEach
+    void resetIdentityPolicy() {
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     /**
@@ -538,6 +546,67 @@ class FlowSubProcessResetServiceTest {
                 () -> factory.flowService.resetSubProcess(new FlowSubProcessResetRequest(
                         parentStartRecordId, initiator.getUserId(), processIds)),
                 "已办结记录不能重置");
+    }
+
+    /**
+     * 测试目标：USER_ONLY 模式下，同一人以另一身份重置子流程视为合法操作人（身份不阻断同人操作）。
+     * 前置条件：主流程停在最终审批待办，两个子流程实例全部放行；记录登记的是默认身份。
+     * 执行步骤：以 department1 身份调用重置接口（选中 1 个实例）。
+     * 期望断言：不抛异常，旧聚合组被取代并产生新聚合组。
+     */
+    @Test
+    void shouldAllowResetWithOtherIdentityOfSameOperatorInUserOnlyMode() {
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
+        FlowRecord finalTodo = prepareResetAtFinalApproval();
+
+        SubProcessRecord passedGroup = factory.subProcessRepository
+                .findByParentProcessId(parentProcessId(finalTodo)).get(0);
+        List<String> processIds = List.of(passedGroup.getInstances().get(0).getProcessId());
+        FlowSubProcessResetRequest request = new FlowSubProcessResetRequest(
+                finalTodo.getId(), finalOperator.getUserId(), processIds);
+        request.setOperatorIdentity("department1");
+
+        assertDoesNotThrow(() -> factory.flowService.resetSubProcess(request));
+        assertTrue(factory.subProcessRepository
+                        .findByParentProcessIdAndNodeId(parentProcessId(finalTodo), subProcessNode.getId())
+                        .get(0).isSuperseded(),
+                "重置成功后旧聚合组应被取代");
+    }
+
+    /**
+     * 测试目标：STRICT 模式下，同一人以另一身份不能重置子流程（身份是独立参与人）。
+     * 前置条件：主流程停在最终审批待办，两个子流程实例全部放行；记录登记的是默认身份。
+     * 执行步骤：以 department1 身份调用重置接口。
+     * 期望断言：抛出状态异常，旧聚合组未被取代。
+     */
+    @Test
+    void shouldRejectResetWithOtherIdentityOfSameOperatorInStrictMode() {
+        FlowRecord finalTodo = prepareResetAtFinalApproval();
+
+        SubProcessRecord passedGroup = factory.subProcessRepository
+                .findByParentProcessId(parentProcessId(finalTodo)).get(0);
+        List<String> processIds = List.of(passedGroup.getInstances().get(0).getProcessId());
+        FlowSubProcessResetRequest request = new FlowSubProcessResetRequest(
+                finalTodo.getId(), finalOperator.getUserId(), processIds);
+        request.setOperatorIdentity("department1");
+
+        assertThrows(FlowStateException.class, () -> factory.flowService.resetSubProcess(request));
+        assertFalse(factory.subProcessRepository
+                        .findByParentProcessIdAndNodeId(parentProcessId(finalTodo), subProcessNode.getId())
+                        .get(0).isSuperseded(),
+                "拒绝重置时旧聚合组不能被取代");
+    }
+
+    /**
+     * 准备可重置现场：子流程全部放行后，返回主流程最终审批待办。
+     */
+    private FlowRecord prepareResetAtFinalApproval() {
+        buildParentWorkflow(true);
+        createAndSubmitParent();
+        List<FlowRecord> childTodos = todos(childOperator, childApproval);
+        approve(childTodos.get(0), passAction(childApproval), childOperator, childTodos.get(0).getFormData());
+        approve(childTodos.get(1), passAction(childApproval), childOperator, childTodos.get(1).getFormData());
+        return todos(finalOperator, finalApproval).get(0);
     }
 
     /**

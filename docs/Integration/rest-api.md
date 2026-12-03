@@ -17,6 +17,20 @@ operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
 - `mockKey` 经 `MockInstanceFactory.getInstance().getMockInstance(key)` 解析（见 [Mock 模式](./mock-mode.md)）。
 - `operatorId` 覆盖便于无登录态集成与测试（如 curl 直接带 `?operatorId=1`）。
 
+`operatorIdentity` 与 `operatorId` 对称（详见 [多身份参与](./operator-identity.md)），解析顺序为
+**请求头 `X-Operator-Identity` → 请求参数 `operatorIdentity` → 登录操作者自身身份**：
+
+```
+X-Operator-Identity 请求头 或 operatorIdentity 请求参数
+                 → 存在 → 先校验后作为当前身份（空串 = 显式默认身份）
+                 → 不存在且 operatorId 存在 → 归默认身份（避免人员与身份错配）
+                 → 都不存在 → 取登录操作者自身身份
+```
+
+- 命令接口携带它，决定**本次操作身份**（写入 `create_operator_identity` / `submit_operator_identity`）与脚本上下文；
+- 查询接口携带它**不改变返回范围**（默认跨身份），需要按身份收敛时另传 `identityScope=LOCKED`（见第 4 节）；
+- 非法值（超长、含 `#`、含控制字符）在入口即被拒绝。
+
 ## 2. 命令操作（`/api/cmd/record`）
 
 `flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
@@ -28,9 +42,23 @@ operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
 | POST | `/api/cmd/record/create` | `FlowCreateRequest` | `SingleResponse<Long>` | 发起流程，返回首条记录 id |
 | POST | `/api/cmd/record/action` | `FlowActionRequest` | `SingleResponse<ActionResponse>` | 执行动作（通过/拒绝/加签/减签/委派/退回/转办/自定义/保存） |
 | POST | `/api/cmd/record/subProcess/reset` | `FlowSubProcessResetRequest` | `Response` | 子流程数据重置（独立接口，需子流程节点开启重置能力） |
+| POST | `/api/cmd/record/reissue` | `FlowReissueRequest` | `SingleResponse<Long>` | 已完成流程二次发起（仅流程管理员），返回新流程记录 id |
+| POST | `/api/cmd/record/forceSync` | `FlowForceSyncRequest` | `SingleResponse<FlowForceSyncResult>` | 运行中实例强制同步最新流程设计（按选中实例换绑运行时快照） |
 | POST | `/api/cmd/record/urge` | `IdRequest` | `Response` | 催办 |
 | POST | `/api/cmd/record/revoke` | `IdRequest` | `Response` | 撤销 |
 | POST | `/api/cmd/record/delete` | `IdRequest` | `Response` | 删除（仅未流转实例，开始节点） |
+
+### 2.1 异常触发（`errorTrigger`）的三种语义
+
+`ErrorThrow` 按脚本返回值分流，历史写法保持兼容：
+
+| 脚本返回 | 类型 | 提交时行为 |
+|---|---|---|
+| `'节点id'` 或 `[type:'node', node:'节点id']` | NODE | 跳转到指定节点 |
+| `[1,2]` / `1` 或 `[type:'operators', operators:[1,2]]` | OPERATORS | 使用指定人员兜底 |
+| `[type:'prompt', message:'...']` | PROMPT | 阻断本次操作，抛 `validation.node.operatorEmpty` 并回滚 |
+
+默认脚本已改为 PROMPT（`ScriptDefaultConstants.SCRIPT_DEFAULT_ERROR_TRIGGER`），文案可由业务方实现 `IScriptRegistry#getErrorTriggerScript` 并调用 `ScriptRegistryContext#setRegistry` 覆盖。
 
 ## 3. 流程设计（`/api/cmd/workflow`）
 
@@ -61,10 +89,21 @@ operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/query/record/list` | `SearchRequest`（current/pageSize） | `MultiResponse<FlowRecordContent>` | 全部流程记录（按 id 降序） |
-| GET | `/api/query/record/todo` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的待办 |
-| GET | `/api/query/record/notify` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的抄送 |
-| GET | `/api/query/record/done` | `SearchRequest` | `MultiResponse<FlowRecordContent>` | 我的已办 |
+| GET | `/api/query/record/list` | `SearchRequest`（current/pageSize） | `MultiResponse<FlowRecordContent>` | 全部流程记录（按 id 降序，不区分人员/身份） |
+| GET | `/api/query/record/todo` | `SearchRequest` + 身份参数（见下） | `MultiResponse<FlowRecordContent>` | 我的待办（默认跨身份） |
+| GET | `/api/query/record/notify` | 同上 | `MultiResponse<FlowRecordContent>` | 我的抄送（默认跨身份） |
+| GET | `/api/query/record/done` | 同上 | `MultiResponse<FlowRecordContent>` | 我的已办（默认跨身份） |
+| GET | `/api/query/record/running` | `FlowInstanceQueryRequest`：`workCode`（必填）/ `title` / `current` / `pageSize` | `MultiResponse<FlowRecordContent>` | 指定流程编码下运行中的实例（强制同步选择范围，issue #281） |
+
+查询身份范围（`todo` / `done` / `notify` 通用，issue #297）：
+
+| 参数 | 取值 | 默认 | 说明 |
+|---|---|---|---|
+| `identityScope` | `ALL` / `LOCKED` | `ALL` | `ALL` 只按人员过滤（跨身份全量）；`LOCKED` 追加 `coalesce(identity,'') = :identity` |
+| `lockIdentity` | `true` / `false` | `false` | 等价写法，`identityScope` 存在时以 `identityScope` 为准 |
+| `operatorIdentity` | 任意合法身份 | 登录操作者身份 | 仅作为身份上下文，`ALL` 下不影响返回结果 |
+
+非法 `identityScope` 值在入口即报 `validation.parameter.identityScope`，避免拼写错误静默放宽范围。
 
 `FlowRecordQueryService`（`flow-engine-framework/.../query/FlowRecordQueryService.java`）：
 
@@ -74,6 +113,12 @@ public interface FlowRecordQueryService {
     Page<FlowRecordContent> findTodoRecordPage(long userId, PageRequest request);
     Page<FlowRecordContent> findNotifyRecordPage(long userId, PageRequest request);
     Page<FlowRecordContent> findDoneRecordPage(long userId, PageRequest request);
+
+    // 带身份的重载：均为 default，默认退化为上面的「只按人员」方法。
+    // 需要 identityScope=LOCKED 生效时，实现方必须覆盖。
+    default Page<FlowRecordContent> findTodoRecordPage(long userId, String identity, PageRequest request) { ... }
+    default Page<FlowRecordContent> findNotifyRecordPage(long userId, String identity, PageRequest request) { ... }
+    default Page<FlowRecordContent> findDoneRecordPage(long userId, String identity, PageRequest request) { ... }
 }
 ```
 
@@ -117,11 +162,15 @@ public interface FlowRecordQueryService {
   "actionId": "开始节点 SAVE 动作 id",
   "formData": { "days": 3, "reason": "年假" },
   "operatorId": 1001,
-  "operatorSelectMap": { "approvalNodeId": [1002, 1003] }
+  "operatorIdentity": "department1",
+  "operatorSelectMap": { "approvalNodeId": [1002, 1003] },
+  "operatorSelectOperators": { "approvalNodeId": [{ "operatorId": 1002, "identity": "department1" }] }
 }
 ```
 
-- `operatorSelectMap`：发起人设定操作人（`OperatorLoadStrategy.INITIATOR_SELECT` 节点），key 为节点 id，value 为操作人 id 列表。
+- `operatorIdentity`：本次发起身份，落库到 `create_operator_identity`（REST 层实际以请求头 `X-Operator-Identity` 优先）。
+- `operatorSelectMap`：发起人设定操作人（`OperatorLoadStrategy.INITIATOR_SELECT` 节点），key 为节点 id，value 为操作人 id 列表（默认身份）。
+- `operatorSelectOperators`：携带身份的同一能力，元素为 `(operatorId, identity)`；**优先于** `operatorSelectMap`，同一人员的两个身份不会被合并。
 
 ### `FlowActionRequest`
 
@@ -133,14 +182,18 @@ public interface FlowRecordQueryService {
     "actionId": "PASS 动作 id",
     "advice": "同意",
     "signKey": "签名",
+    "operatorId": 1001,
+    "operatorIdentity": "department1",
     "forwardOperatorIds": [1002],
     "backNodeId": "退回目标节点 id",
-    "operatorSelectMap": {}
+    "operatorSelectMap": {},
+    "operatorSelectOperators": {}
   }
 }
 ```
 
 - `actionId` 决定执行动作（PASS/REJECT/ADD_AUDIT/REDUCE_AUDIT/DELEGATE/RETURN/TRANSFER/CUSTOM/SAVE）。
+- 操作人与身份在 `advice` 内（`operatorId` / `operatorIdentity`），`FlowActionRequest` 顶层没有这两个字段；为兼容旧调用方，REST 层会用 `operatorId` 请求参数与当前身份覆盖 `advice` 中的值。
 - `forwardOperatorIds`：加签/减签/委派/转办的目标操作人。
 - `backNodeId`：退回动作的目标节点（仅 Start/Approval/Handle 可退回）。
 - 减签每次只能处理一条记录，目标必须是该流程实例当前节点的其他待审批人。
@@ -189,24 +242,30 @@ public interface FlowRecordQueryService {
 | 动作 | `actions`（当前可见） / `actionList`（全部） |
 | 人员 | `createOperator` / `currentOperator` / `currentNodeOperators` |
 | 待办与状态 | `todos` / `mergeable` / `flowState` / `recordState` |
-| 其他 | `histories` / `nodes` / `revoke` / `urge` / `resetSubProcess` |
+| 其他 | `histories` / `nodes` / `backNodes` / `revoke` / `urge` / `resetSubProcess` / `reissue` |
 
 | 字段/标记 | 说明 |
 |---|---|
 | `currentNodeOperators` | 当前节点实例仍待审批的人员（去重、排除当前操作人、含未激活隐藏记录）；减签候选人来源，按单条记录计算，不可跨流程合并 |
 | `actions[].batchable` | 是否支持合并批量提交（当前仅 `REDUCE_AUDIT` 为 `false`）；仅响应附加、不落库；旧服务端缺省按 `true` |
 | `resetSubProcess` | 当前待办位于开启重置能力且已汇聚完成的子流程锁定节点时为 `true` |
+| `reissue` | 已完成流程且当前操作人为流程管理员时为 `true`（可二次发起） |
 | 合并审批展示 | `mergeable && todos.length > 1` 时隐藏 `batchable=false` 的动作；进入单条流程后按该记录的 `actions` / `currentNodeOperators` 展示并提交 |
 
 ### `FlowRecordContent`（列表响应，字段摘要）
 
 ```
 processId / workflowRuntimeId / workTitle / workCode / nodeId / nodeType / nodeName
-title / readTime / currentOperatorId / currentOperatorName
-submitOperatorId / submitOperatorName / createTime
-createOperatorId / createOperatorName / todoKey / margeCount / mergeable
+title / readTime / currentOperatorId / currentOperatorName / currentOperatorIdentity
+submitOperatorId / submitOperatorName / submitOperatorIdentity
+createOperatorId / createOperatorName / createOperatorIdentity
+handleOperatorId / handleOperatorName / handleOperatorIdentity
+createTime / todoKey / margeCount / mergeable
 recordId / timeoutTime / recordState / flowState / notify
 ```
+
+> `currentOperator*` 是待办**归属人**（办结后不变）；`handleOperator*` 是**实际办理人**（办结动作写入，issue #306）。
+> 已办列表展示「谁以什么身份办理」应优先取 `handleOperator*`，历史数据为空时回退 `currentOperator*`。
 
 ## 9. 响应包装
 

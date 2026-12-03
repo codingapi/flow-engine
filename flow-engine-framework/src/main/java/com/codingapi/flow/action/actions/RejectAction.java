@@ -100,6 +100,7 @@ public class RejectAction extends BaseAction {
 
         FlowRecord flowRecord = flowSession.getCurrentRecord();
         flowRecord.update(flowSession, true);
+        flowRecord.markHandleOperator(flowSession.getCurrentOperator());
         recordList.add(flowRecord);
 
         // 当前审批为已办状态

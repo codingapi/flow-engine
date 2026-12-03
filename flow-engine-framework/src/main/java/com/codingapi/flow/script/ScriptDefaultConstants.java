@@ -48,13 +48,17 @@ public class ScriptDefaultConstants {
             """;
 
     /**
-     * 默认异常触发脚本
+     * 默认异常触发脚本（issue #296）
+     * <p>
+     * 默认行为为「异常提示」：不跳转、不兜底，阻断本次操作并提示用户，避免历史默认的
+     * 「回退至开始节点」让发起人误以为流程已正常流转。业务方可通过
+     * {@code ScriptRegistryContext#setRegistry} 覆盖文案或改为指定节点/指定人员。
      */
     public static final String SCRIPT_DEFAULT_ERROR_TRIGGER = """
-            // @SCRIPT_TITLE 回退至开始节点
-            // @SCRIPT_META {"type":"node","node":"START"}
+            // @SCRIPT_TITLE 异常提示
+            // @SCRIPT_META {"type":"prompt"}
             def run(request){
-                return request.getStartNode().getId();
+                return [type:'prompt', message:'流程未匹配到审批人，无法继续处理，请联系流程管理员']
             }
             """;
 
@@ -70,12 +74,15 @@ public class ScriptDefaultConstants {
 
     /**
      * 默认人员加载脚本
+     *
+     * <p>返回 {@code OperatorKey}（人员id + 身份），创建者以「发起时的身份」参与流程，
+     * 不会退化为默认身份（issue #303）。
      */
     public static final String SCRIPT_DEFAULT_OPERATOR_LOAD = """
             // @SCRIPT_TITLE 流程创建者
             // @SCRIPT_META {"type":"creator"}
             def run(request){
-                return [request.getCreatedOperatorId()]
+                return [request.getCreatedOperatorKey()]
             }
             """;
 

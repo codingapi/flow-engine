@@ -6,6 +6,7 @@ import com.codingapi.flow.exception.FlowNotFoundException;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.node.nodes.StartNode;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowDeleteRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.service.FlowRecordService;
@@ -60,10 +61,8 @@ public class FlowDeleteService {
         if (afterRecords != null && !afterRecords.isEmpty()) {
             throw FlowStateException.recordAlreadyRunning();
         }
-        // 权限校验:仅允许当前待办处理人删除
-        if (currentRecord.getCurrentOperatorId() != request.getOperatorId()) {
-            throw FlowStateException.operatorNotMatch();
-        }
+        // 权限校验:仅允许当前待办处理人删除；身份是否参与判定由策略决定（issue #297）
+        currentRecord.verifyOperator(OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         // 删除流程记录及其关联待办
         flowRecordService.deleteFlowRecord(currentRecord);
         // 推送删除事件

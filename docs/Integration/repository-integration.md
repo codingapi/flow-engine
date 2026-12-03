@@ -42,10 +42,10 @@ public interface IRepositoryHolder {
 
 | 实现 | 场景 | 说明 |
 |---|---|---|
-| `RepositoryHolderContext`（`context/` 包，单例） | 生产 | 由 starter 的 `RepositoryHolderContextRegister` 注册 7 个依赖；操作人读取委托 `GatewayContext`；记录保存委托 `FlowRecordService` |
+| `RepositoryHolderContext`（`context/` 包，单例） | 生产 | 由 starter 的 `RepositoryHolderContextRegister` 注册 8 个依赖；操作人读取委托 `GatewayContext`；记录保存委托 `FlowRecordService` |
 | `MockRepositoryHolder`（`mock/` 包） | Mock 沙箱 | 构造时 new 出 9 个内存仓储 + `FlowRecordService`/`WorkflowService`，每个 Mock 实例独立一份（见 [Mock 模式](./mock-mode.md)） |
 
-## 2. 仓储接口（12 个）
+## 2. 仓储接口（13 个）
 
 文件：`flow-engine-framework/src/main/java/com/codingapi/flow/repository/`
 
@@ -152,6 +152,14 @@ public interface UrgeIntervalRepository {
     UrgeInterval getLatest(String processId, long recordId);
     void save(UrgeInterval urgeInterval);
 }
+
+/** 二次发起来源记录（issue #272） */
+public interface FlowReissueRepository {
+    void save(FlowReissueRecord record);
+    List<FlowReissueRecord> findBySourceRecordId(long sourceRecordId);
+    List<FlowReissueRecord> findBySourceProcessId(String sourceProcessId);
+    List<FlowReissueRecord> findByNewProcessId(String newProcessId);
+}
 ```
 
 ## 3. JPA 实现（`flow-engine-starter-infra`）
@@ -161,7 +169,7 @@ public interface UrgeIntervalRepository {
 - `AutoConfiguration`：`@ConditionalOnClass(name = "org.springframework.data.jpa.repository.JpaRepository")` + `@Import(FlowJpaPackageRegistrar.class)`。
 - `FlowJpaPackageRegistrar`（`ImportBeanDefinitionRegistrar`）调用 `AutoConfigurationPackages.register(registry, "com.codingapi.flow.infra")`，让宿主应用的 JPA 扫描覆盖引擎实体与仓储包 —— **业务方无需配置 `@EntityScan`**。
 
-### 3.2 仓储实现（11 个 Bean）
+### 3.2 仓储实现（12 个 Bean）
 
 | Bean | 实现类 |
 |---|---|
@@ -176,6 +184,7 @@ public interface UrgeIntervalRepository {
 | `flowTodoMargeRepository`（bean 名 marge） | `FlowTodoMergeRepositoryImpl` |
 | `flowOperatorAssignmentRepository` | `FlowOperatorAssignmentRepositoryImpl` |
 | `subProcessRepository` | `SubProcessRepositoryImpl` |
+| `flowReissueRepository` | `FlowReissueRepositoryImpl` |
 
 > ⚠️ **infra 不提供** `NodeViewJavaScriptRepository` 与 `FlowOperatorGateway` 的实现，必须由业务方提供。
 
@@ -234,7 +243,7 @@ public class GroovyScriptRepositoryImpl implements GroovyScriptRepository, Initi
 ## 6. 替换存储
 
 - **引入 `flow-engine-starter-infra`**：开箱即用（推荐）。
-- **不引入 infra**：自行实现 12 个仓储接口 + `NodeViewJavaScriptRepository` 为 Spring Bean 即可。starter 的 `RepositoryHolderContextRegister` 会自动注入。framework 测试包（`src/test/java/com/codingapi/flow/repository/`）提供了一套内存实现可作参考。
+- **不引入 infra**：自行实现 12 个有 JPA 实现的仓储接口 + `NodeViewJavaScriptRepository`（共 13 个）为 Spring Bean 即可。starter 的 `RepositoryHolderContextRegister` 会自动注入。framework 测试包（`src/test/java/com/codingapi/flow/repository/`）提供了一套内存实现可作参考。
 
 ## 7. 离线/最小装配（脱离 Spring）
 

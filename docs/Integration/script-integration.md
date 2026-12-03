@@ -33,7 +33,7 @@
 | `TriggerScript` | 触发节点执行副作用（忽略返回值） | `TriggerStrategy` |
 | `SubProcessScript` | 生成子流程发起请求（返回 `FlowCreateRequest` 或集合） | `SubProcessStrategy` |
 | `SubProcessResultScript` | 判定子流程是否全部结束 | `SubProcessStrategy` |
-| `OperatorLoadScript` | 加载节点操作人（返回用户 id 列表） | `OperatorLoadStrategy` |
+| `OperatorLoadScript` | 加载节点操作人（返回 `List<Long>` / `List<OperatorKey>` / `List<IFlowOperator>`，可混用，见下） | `OperatorLoadStrategy` |
 | `OperatorMatchScript` | 校验发起人是否允许发起流程 | `Workflow.matchCreatedOperator` |
 | `ErrorTriggerScript` | 匹配不到操作人时的兜底（跳节点 / 兜底操作人） | `ErrorTriggerStrategy` |
 | `ActionDisplayScript` | 控制动作是否展示 | `ActionDisplay.show` |
@@ -73,6 +73,15 @@ request.getCreatedOperator() / getCreatedOperatorId() / getCreatedOperatorName()
 request.getSubmitOperator() / getSubmitOperatorId() / getSubmitOperatorName()     // 流程提交人
 request.getCurrentOperator() / getCurrentOperatorId() / getCurrentOperatorName()  // 当前审批人
 request.findPreviousNodeOperatorIds()       // List<Long> 上一节点实际审批人 id（排除自动办结）
+request.findPreviousNodeOperators()         // List<IFlowOperator> 上一节点实际审批人（含身份）
+
+// 身份（issue #288 / #303）
+request.getCreatedOperatorIdentity()        // 创建者身份（空串 = 默认身份）
+request.getCurrentOperatorIdentity()        // 当前操作者身份
+request.getSubmitOperatorIdentity()         // 提交人身份
+request.getCreatedOperatorKey()             // OperatorKey（人员 + 身份）
+request.getCurrentOperatorKey()
+request.getSubmitOperatorKey()
 ```
 
 **节点与流程控制**
@@ -113,13 +122,35 @@ $bind.getBean(MyService.class)                      // 获取 Spring Bean 实例
 $bind.getBean("beanName", MyService.class)
 $bind.getBeans(MyService.class)                     // 获取全部实现
 $bind.getRecordById(recordId)                       // 按 id 获取流程记录 FlowRecord
-$bind.getOperatorById(userId)                       // 获取操作人
+$bind.getOperatorById(userId)                       // 获取操作人（默认身份）
+$bind.getOperatorByIdentity(userId, identity)       // 按身份回查操作人（issue #288）
+$bind.getOperatorKey(userId, identity)              // 只构造 OperatorKey，不回查（issue #303）
 $bind.findOperatorsByIds([1L, 2L, 3L])              // 批量获取操作人
 ```
 
 `$bind` 的后端是 `FlowScriptContext` 单例，其 `IBeanFactory` 由 starter 的 `FlowScriptContextRegister` 注入（转发到 Spring 容器）。
 
-### 2.3 `GroovyWorkflowRequest`（发起匹配请求）
+### 2.3 取人脚本（`OperatorLoadScript`）的返回形态
+
+取人脚本允许三种返回形态，并可在同一列表中混用（逐元素判定，由 `OperatorScriptResultResolver` 统一解析）：
+
+| 形态 | 示例 | 身份来源 | 是否回查 |
+|------|------|----------|----------|
+| `List<Long>` | `return [1, 2]` | 默认身份 | 是（按默认身份批量） |
+| `List<OperatorKey>` | `return [request.getCreatedOperatorKey()]` | `OperatorKey.identity()` | 是（按身份分组批量） |
+| `List<IFlowOperator>` | `return [$bind.getOperatorByIdentity(2, 'department1')]` | 对象自带 `getIdentity()` | 否，直接采用 |
+
+约定：
+
+- 顶层可写单值（`return request.getCreatedOperatorId()`），按单元素处理；
+- 非正数人员 id（存量脚本用 `[-1]` 表示「无审批人」）会被跳过，不抛异常；
+- 其他非法元素抛 `FlowValidationException`，消息带脚本类型、元素类型与元素内容；
+- 默认模板为 `return [request.getCreatedOperatorKey()]`（创建者以发起身份参与）；
+  存量流程定义里的旧脚本 `return [request.getCreatedOperatorId()]` 行为不变，仍落默认身份。
+
+详见 [多身份参与](./operator-identity.md) 3.4。
+
+### 2.4 `GroovyWorkflowRequest`（发起匹配请求）
 
 文件：`flow-engine-framework/.../script/request/GroovyWorkflowRequest.java`
 
@@ -140,9 +171,9 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 | `SCRIPT_DEFAULT_ACTION_DISPLAY` | 默认显示 | — | `def run(request){ return true; }` |
 | `SCRIPT_DEFAULT_ACTION_REJECT` | 返回开始节点 | `{"type":"START"}` | `def run(request){ return request.getStartNode().getId(); }` |
 | `SCRIPT_DEFAULT_CONDITION` | 默认条件（允许执行） | — | `def run(request){ return true; }` |
-| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 回退至开始节点 | `{"type":"node","node":"START"}` | `def run(request){ return request.getStartNode().getId(); }` |
+| `SCRIPT_DEFAULT_ERROR_TRIGGER` | 异常提示 | `{"type":"prompt"}` | `def run(request){ return [type:'prompt', message:'流程未匹配到审批人，无法继续处理，请联系流程管理员'] }` |
 | `SCRIPT_DEFAULT_NODE_TITLE` | 你有一条待办 | — | `def run(request){ return '你有一条待办' }` |
-| `SCRIPT_DEFAULT_OPERATOR_LOAD` | 流程创建者 | `{"type":"creator"}` | `def run(request){ return [request.getCreatedOperatorId()] }` |
+| `SCRIPT_DEFAULT_OPERATOR_LOAD` | 流程创建者 | `{"type":"creator"}` | `def run(request){ return [request.getCreatedOperatorKey()] }` |
 | `SCRIPT_DEFAULT_OPERATOR_MATCH` | 任意用户 | `{"type":"any"}` | `def run(request){ return true }` |
 | `SCRIPT_DEFAULT_ROUTER` | 发起节点 | `{"node":"START"}` | `def run(request){ return request.getStartNode().getId(); }` |
 | `SCRIPT_DEFAULT_SUB_PROCESS` | 创建当前流程 | — | `def run(request){ return request.toCreateRequest() }` |

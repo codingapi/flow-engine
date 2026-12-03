@@ -2,6 +2,7 @@ package com.codingapi.flow.infra.convert;
 
 import com.codingapi.flow.infra.entity.FlowRecordEntity;
 import com.codingapi.flow.infra.entity.convert.MapConvertor;
+import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.strategy.node.RecordMergeStrategy;
 
@@ -61,7 +62,17 @@ public class FlowRecordConvertor {
                 entity.getDelegateId(),
                 entity.getParallelId(),
                 entity.getParallelBranchNodeId(),
-                entity.getParallelBranchTotal());
+                entity.getParallelBranchTotal(),
+                // issue #288：历史数据 identity 列为 null，读取时统一归一化为默认身份
+                OperatorIdentity.of(entity.getCreateOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getSubmitOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getCurrentOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getForwardOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getInterferedOperatorIdentity()).value(),
+                // issue #306：办理人（历史数据为空）
+                entity.getHandleOperatorId() == null ? 0L : entity.getHandleOperatorId(),
+                entity.getHandleOperatorName(),
+                OperatorIdentity.of(entity.getHandleOperatorIdentity()).value());
     }
 
     public static FlowRecordEntity convert(FlowRecord record) {
@@ -120,6 +131,15 @@ public class FlowRecordConvertor {
         entity.setParallelId(record.getParallelId());
         entity.setParallelBranchNodeId(record.getParallelBranchNodeId());
         entity.setParallelBranchTotal(record.getParallelBranchTotal());
+        // 写入前统一校验：长度与 DDL 列宽一致、禁止合并键分隔符与控制字符（issue #288 衍生 / #294）
+        entity.setCreateOperatorIdentity(OperatorIdentity.of(record.getCreateOperatorIdentity()).validate().value());
+        entity.setSubmitOperatorIdentity(OperatorIdentity.of(record.getSubmitOperatorIdentity()).validate().value());
+        entity.setCurrentOperatorIdentity(OperatorIdentity.of(record.getCurrentOperatorIdentity()).validate().value());
+        entity.setForwardOperatorIdentity(OperatorIdentity.of(record.getForwardOperatorIdentity()).validate().value());
+        entity.setInterferedOperatorIdentity(OperatorIdentity.of(record.getInterferedOperatorIdentity()).validate().value());
+        entity.setHandleOperatorId(record.getHandleOperatorId());
+        entity.setHandleOperatorName(record.getHandleOperatorName());
+        entity.setHandleOperatorIdentity(OperatorIdentity.of(record.getHandleOperatorIdentity()).validate().value());
         return entity;
     }
 

@@ -12,6 +12,8 @@ import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.OperatorLoadScript;
 import com.codingapi.flow.session.FlowSession;
@@ -23,8 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * 加签
@@ -146,6 +146,10 @@ public class AddAuditAction extends BaseAction {
      * <p>待办队列指当前节点实例中尚未办理的审批记录：包括顺序审批里尚未激活的隐藏记录
      * （它们后续会按序号激活为待办），但不包括已办、已撤销以及已结束流程的记录。
      *
+     * <p>「是否已存在」统一由 {@link OperatorIdentityContext} 判定（issue #295）：
+     * 严格模式下同一人的另一身份是独立参与人，可以加签；仅按人员模式下同一个人已经待办，
+     * 再加签只会给自己多生成一条重复待办，因此拒绝。
+     *
      * @param flowSession    当前会话
      * @param auditOperators 本次加签的人员
      */
@@ -153,35 +157,37 @@ public class AddAuditAction extends BaseAction {
         if (auditOperators == null || auditOperators.isEmpty()) {
             return;
         }
-        Set<Long> pendingOperatorIds = pendingOperatorIds(flowSession);
-        if (pendingOperatorIds.isEmpty()) {
+        List<FlowRecord> pendingRecords = pendingRecords(flowSession);
+        if (pendingRecords.isEmpty()) {
             return;
         }
         for (IFlowOperator auditOperator : auditOperators) {
-            if (pendingOperatorIds.contains(auditOperator.getUserId())) {
+            boolean alreadyPending = pendingRecords.stream().anyMatch(record ->
+                    OperatorIdentityContext.getInstance()
+                            .matches(OperatorKey.of(auditOperator), record.currentOperatorKey()));
+            if (alreadyPending) {
                 throw FlowExecutionException.addAuditOperatorAlreadyInTodo(auditOperator.getUserId());
             }
         }
     }
 
     /**
-     * 当前节点实例中仍有待办的人员id集合。
+     * 当前节点实例中仍有待办的审批记录。
      *
      * <p>仓储按 {@code (fromId, nodeId)} 查询节点记录，开始节点（{@code fromId = 0}）等场景可能
      * 命中其他流程实例的记录，必须按 {@code processId} 限定，避免误判其他流程的待办人员。
      */
-    private Set<Long> pendingOperatorIds(FlowSession flowSession) {
+    private List<FlowRecord> pendingRecords(FlowSession flowSession) {
         FlowRecord currentRecord = flowSession.getCurrentRecord();
         List<FlowRecord> currentNodeRecords = flowSession.getCurrentNodeRecords();
         if (currentRecord == null || currentNodeRecords == null) {
-            return Set.of();
+            return List.of();
         }
         return currentNodeRecords.stream()
                 .filter(Objects::nonNull)
                 .filter(record -> currentRecord.getProcessId().equals(record.getProcessId()))
                 .filter(FlowRecord::isPendingApproval)
-                .map(FlowRecord::getCurrentOperatorId)
-                .collect(Collectors.toSet());
+                .toList();
     }
 
     public static AddAuditAction fromMap(Map<String, Object> data) {

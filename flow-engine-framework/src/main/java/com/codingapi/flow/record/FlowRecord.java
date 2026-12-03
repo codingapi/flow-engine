@@ -1,6 +1,7 @@
 package com.codingapi.flow.record;
 
 import com.codingapi.flow.action.IFlowAction;
+import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
@@ -9,6 +10,10 @@ import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.NotifyNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityMatchMode;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.session.IRepositoryHolder;
@@ -42,6 +47,11 @@ public class FlowRecord {
     public static int SATE_FLOW_FINISH = 2;
     public static int SATE_FLOW_ERROR = 3;
     public static int SATE_FLOW_DELETE = 4;
+
+    /**
+     * 待办合并键中身份后缀的分隔符（issue #288）。
+     * <p>仅在身份非空时追加，默认身份不使用，保证存量键格式不变。
+     */
 
     /**
      * 记录id
@@ -267,6 +277,53 @@ public class FlowRecord {
     private int parallelBranchTotal;
 
     /**
+     * 发起者身份标识（issue #288）
+     * <p>框架不解释其语义，空串表示默认身份，与未启用多身份的历史数据完全一致。
+     *
+     * @see com.codingapi.flow.operator.OperatorIdentity
+     */
+    private String createOperatorIdentity;
+
+    /**
+     * 提交审批人身份标识（issue #288）
+     */
+    private String submitOperatorIdentity;
+
+    /**
+     * 当前审批人身份标识（issue #288）
+     */
+    private String currentOperatorIdentity;
+
+    /**
+     * 代替的审批人身份标识（issue #288）
+     */
+    private String forwardOperatorIdentity;
+
+    /**
+     * 被干预的用户身份标识（issue #288）
+     */
+    private String interferedOperatorIdentity;
+
+    /**
+     * 办理人Id（issue #306）
+     * <p>记录被办结时，本次实际办理人的用户 id；暂存与抄送刷新不写入。
+     */
+    private long handleOperatorId;
+
+    /**
+     * 办理人名称（issue #306）
+     */
+    private String handleOperatorName;
+
+    /**
+     * 办理人身份标识（issue #306）
+     * <p>本次办理时使用的身份，空串表示默认身份。与「待办归属身份」
+     * {@link FlowRecord#currentOperatorIdentity} 互不覆盖：办结不改变待办归属，
+     * 只额外留下「谁以什么身份办的」。
+     */
+    private String handleOperatorIdentity;
+
+    /**
      * 数据合并的依据,当开启时值为固定值，否则为随机数据
      * <p>合并依据由 {@link RecordMergeStrategy.MergeType} 决定：
      * <ul>
@@ -275,19 +332,32 @@ public class FlowRecord {
      *     <li>SUBMITTER — 提交人合并，按 {@link FlowRecord#submitOperatorId}</li>
      * </ul>
      * 相同依据字段 + {@link FlowRecord#workRuntimeId} + {@link FlowRecord#nodeId} 的数据合并到一条记录上。
+     *
+     * <p>合并键是否包含身份由 {@link OperatorIdentityContext} 的匹配模式决定（issue #295）：
+     * <ul>
+     *     <li>{@link OperatorIdentityMatchMode#USER_ONLY}（starter 默认）— 身份不参与合并，
+     *     同一人的两个身份在同一节点视为**一个参与人**，只保留一条待办。这也是「身份不是权限、
+     *     同人可任意身份办理」语义的必然结果，否则同一个人会在列表里出现两条同样的待办；</li>
+     *     <li>{@link OperatorIdentityMatchMode#STRICT}（framework 默认）— 身份是独立参与人，
+     *     键必须带上身份，否则两个身份的待办会被合并成一条。为避免破坏存量数据，采用**兼容追加**策略：
+     *     默认身份（空）保持历史键格式 {@code {operatorId}-{workRuntimeId}-{nodeId}}，
+     *     非空身份追加 {@code #identity} 后缀。</li>
+     * </ul>
+     *
+     * <p>模式切换后存量待办的键仍为旧格式，合并组会一分为二，属预期行为：
+     * 需要收拢时执行 {@code FlowTodoMigrateService} 重建待办快照即可。
      */
     public String getTodoKey() {
-        if (mergeable) {
-            long mergeOperatorId;
-            switch (mergeType) {
-                case CREATOR -> mergeOperatorId = createOperatorId;
-                case SUBMITTER -> mergeOperatorId = submitOperatorId;
-                default -> mergeOperatorId = currentOperatorId;
-            }
-            return String.format("%s-%s-%s", mergeOperatorId, workRuntimeId, nodeId);
-        } else {
+        if (!mergeable) {
             return String.valueOf(id);
         }
+        // 「谁参与合并」是领域决策，留在这里；「键怎么拼」是键格式，交给 TodoMergeKey。
+        OperatorKey mergeOperator = switch (mergeType) {
+            case CREATOR -> OperatorKey.of(createOperatorId, createOperatorIdentity);
+            case SUBMITTER -> OperatorKey.of(submitOperatorId, submitOperatorIdentity);
+            default -> OperatorKey.of(currentOperatorId, currentOperatorIdentity);
+        };
+        return TodoMergeKey.of(mergeOperator, workRuntimeId, nodeId, OperatorIdentityContext.getInstance().matchMode()).value();
     }
 
 
@@ -326,12 +396,18 @@ public class FlowRecord {
         this.processId = FlowIDGeneratorGatewayContext.getInstance().generateProcessId();
         this.createOperatorId = flowSession.getCreatedOperator().getUserId();
         this.createOperatorName = flowSession.getCreatedOperator().getName();
+        this.createOperatorIdentity = OperatorIdentity.of(flowSession.getCreatedOperator()).value();
+        // 身份字段统一以空串兜底，避免出现 null 与空串两种「默认身份」表达
+        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT.value();
+        this.interferedOperatorIdentity = OperatorIdentity.DEFAULT.value();
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT.value();
         // 是否转交之后的人来审批的判断
         if (currentOperator.equals(sourceOperator)) {
             this.forwardOperatorId = 0;
         } else {
             this.forwardOperatorId = sourceOperator.getUserId();
             this.forwardOperatorName = sourceOperator.getName();
+            this.forwardOperatorIdentity = OperatorIdentity.of(sourceOperator).value();
         }
         this.recordState = SATE_RECORD_TODO;
         this.actionId = action.id();
@@ -340,9 +416,11 @@ public class FlowRecord {
 
         this.currentOperatorId = currentOperator.getUserId();
         this.currentOperatorName = currentOperator.getName();
+        this.currentOperatorIdentity = OperatorIdentity.of(currentOperator).value();
 
         this.submitOperatorId = flowSession.getSubmitOperatorId();
         this.submitOperatorName = flowSession.getSubmitOperatorName();
+        this.submitOperatorIdentity = OperatorIdentity.of(flowSession.getSubmitOperator()).value();
 
         this.advice = flowSession.getAdvice().getAdvice();
         this.signKey = flowSession.getAdvice().getSignKey();
@@ -486,6 +564,33 @@ public class FlowRecord {
     }
 
     /**
+     * 记录上「当前办理人」的参与人标识。
+     *
+     * <p>参与人由 {@code (人员id, 身份)} 共同标识（issue #288），凡是拿记录上的人做判断的地方，
+     * 都应先取得该标识，而不是把两个字段拆开传。
+     *
+     * @return 当前办理人标识
+     */
+    public OperatorKey currentOperatorKey() {
+        return OperatorKey.of(currentOperatorId, currentOperatorIdentity);
+    }
+
+    /**
+     * 校验该记录只能由给定参与人操作，否则抛出 {@code operatorNotMatch}。
+     *
+     * <p>撤回 / 催办 / 删除 / 子流程重置四个入口共用这一条领域规则（issue #297）：
+     * 身份是否参与判定由 {@link OperatorIdentityContext} 统一控制，
+     * 各服务不再各自比较 {@code operatorId + identity}。
+     *
+     * @param operator 请求发起人标识
+     */
+    public void verifyOperator(OperatorKey operator) {
+        if (!OperatorIdentityContext.getInstance().matches(operator, currentOperatorKey())) {
+            throw FlowStateException.operatorNotMatch();
+        }
+    }
+
+    /**
      * 是否异常
      */
     public boolean isError(){
@@ -555,16 +660,43 @@ public class FlowRecord {
         this.updateTime = System.currentTimeMillis();
         this.recordState = pass ? SATE_RECORD_DONE : SATE_RECORD_TODO;
 
-        // 设置流程干预人信息，流程干预只能由流程管理员才能操作
-        if (flowSession.getCurrentOperator().getUserId() != this.currentOperatorId) {
+        // 设置流程干预人信息，流程干预只能由流程管理员才能操作。
+        // 是否属于「他人代办」由身份匹配策略决定（issue #297）：USER_ONLY 下同一人换身份办理不算干预，
+        // STRICT 下仍按 (userId, identity) 判定（issue #288）。
+        OperatorKey currentOperator = flowSession.getCurrentOperator() == null
+                ? null : OperatorKey.of(flowSession.getCurrentOperator());
+        if (!OperatorIdentityContext.getInstance().matches(currentOperator, currentOperatorKey())) {
             this.interferedOperatorId = flowSession.getCurrentOperator().getUserId();
             this.interferedOperatorName = flowSession.getCurrentOperator().getName();
+            this.interferedOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator()).value();
         }
 
         if (flowAdvice != null) {
             this.advice = flowAdvice.getAdvice();
             this.signKey = flowAdvice.getSignKey();
         }
+    }
+
+    /**
+     * 记录本次办理人（issue #306）。
+     *
+     * <p>必须由「真正办结」的动作显式调用（通过 / 拒绝 / 退回 / 转办 / 委派）。
+     * 暂存（{@link com.codingapi.flow.action.actions.SaveAction}）与抄送刷新
+     * （{@link #notifyRecord(com.codingapi.flow.session.FlowSession)}）只是刷新记录内容、
+     * 并未产生办理结果，因此不能写入，否则会把暂存人、抄送接收人误记为办理人。
+     *
+     * <p>不修改 {@link #currentOperatorId} / {@link #currentOperatorIdentity}：
+     * 待办归属身份在办结后仍需保留（见 docs/Integration/operator-identity.md §4.4）。
+     *
+     * @param operator 本次实际办理人
+     */
+    public void markHandleOperator(IFlowOperator operator) {
+        if (operator == null) {
+            return;
+        }
+        this.handleOperatorId = operator.getUserId();
+        this.handleOperatorName = operator.getName();
+        this.handleOperatorIdentity = OperatorIdentity.of(operator).value();
     }
 
     public void clearNotify(){
@@ -574,6 +706,8 @@ public class FlowRecord {
         this.signKey = null;
         this.notify = true;
         this.forwardOperatorId = 0;
+        // 转交身份必须同步清零，否则身份会残留在记录上，被后续复用带出错误的参与人身份（issue #288 衍生 / #294）
+        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT.value();
     }
 
 
@@ -694,6 +828,7 @@ public class FlowRecord {
         FlowRecord flowRecord = new FlowRecord(flowSession, 0);
         flowRecord.currentOperatorId = flowSession.getCurrentOperator().getUserId();
         flowRecord.currentOperatorName = flowSession.getCurrentOperator().getName();
+        flowRecord.currentOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator()).value();
         return flowRecord;
     }
 
@@ -734,6 +869,18 @@ public class FlowRecord {
         this.setAdvice(null);
         this.setSignKey(null);
         this.setActionId(null);
+        // 新记录尚未被办理，不能继承上游记录的办理人信息（issue #306）
+        this.clearHandleOperator();
+    }
+
+    /**
+     * 清空办理人信息（issue #306）。
+     * <p>记录回到「未办理」状态时调用，避免复用记录对象时把上一位办理人带到新的待办上。
+     */
+    public void clearHandleOperator() {
+        this.handleOperatorId = 0;
+        this.handleOperatorName = null;
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT.value();
     }
 
     /**

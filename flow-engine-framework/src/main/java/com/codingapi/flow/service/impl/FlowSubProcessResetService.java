@@ -12,6 +12,7 @@ import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.pojo.request.FlowSubProcessResetRequest;
@@ -73,9 +74,8 @@ public class FlowSubProcessResetService {
         if (!currentRecord.isTodo()) {
             throw FlowStateException.recordAlreadyDone();
         }
-        if (currentRecord.getCurrentOperatorId() != request.getOperatorId()) {
-            throw FlowStateException.operatorNotMatch();
-        }
+        // issue #297：身份是否参与判定由 OperatorIdentityContext 统一控制
+        currentRecord.verifyOperator(OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
 
         WorkflowRuntime workflowRuntime = workflowService.getWorkflowRuntime(currentRecord.getWorkRuntimeId());
         if (workflowRuntime == null) {
@@ -181,7 +181,7 @@ public class FlowSubProcessResetService {
         }
 
         boolean mock = repositoryHolder instanceof MockRepositoryHolder;
-        IFlowOperator resetOperator = repositoryHolder.getOperatorById(request.getOperatorId());
+        IFlowOperator resetOperator = repositoryHolder.getOperatorById(request.getOperatorId(), request.getOperatorIdentity());
         for (FlowRecord invalidatedRecord : invalidatedRecords) {
             FlowEventPublisher.push(new FlowRecordRevokeEvent(invalidatedRecord, mock));
         }

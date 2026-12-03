@@ -1,6 +1,8 @@
 package com.codingapi.flow.cache;
 
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorKey;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -9,9 +11,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+/**
+ * 流程操作者线程缓存。
+ *
+ * <p>同一个人员可以以不同「身份」参与流程（issue #288），因此缓存键必须是
+ * {@code (userId, identity)} 二元组而不是 userId：以身份为维度隔离后，同一 id 的
+ * 两个身份各自缓存各自的 {@link IFlowOperator} 实例，不会互相串味。
+ *
+ * <p>身份为 {@code null}/{@code ""}（默认身份）时与历史行为等价，等同于只按 userId 缓存。
+ */
 public class FlowOperatorLocalThreadCache {
 
-    private final ThreadLocal<Map<Long, IFlowOperator>> cache;
+    private final ThreadLocal<Map<String, IFlowOperator>> cache;
 
     private FlowOperatorLocalThreadCache() {
         this.cache = new ThreadLocal<>();
@@ -20,42 +31,106 @@ public class FlowOperatorLocalThreadCache {
     @Getter
     private final static FlowOperatorLocalThreadCache instance = new FlowOperatorLocalThreadCache();
 
+    /**
+     * 拼装缓存键。
+     *
+     * <p>键格式由 {@link OperatorKey#key()} 唯一定义：缓存键就是参与人键，
+     * 本类不再自己声明分隔符，也不自己做归一化。
+     */
+    private static String cacheKey(long userId, String identity) {
+        return OperatorKey.of(userId, identity).key();
+    }
 
     public void clear() {
         this.cache.remove();
     }
 
-    private Map<Long, IFlowOperator> getCache() {
-        Map<Long, IFlowOperator> operatorCaches = this.cache.get();
+    private Map<String, IFlowOperator> getCache() {
+        Map<String, IFlowOperator> operatorCaches = this.cache.get();
         if (operatorCaches == null) {
             operatorCaches = new HashMap<>();
         }
         return operatorCaches;
     }
 
+    /**
+     * 将操作者写入缓存，缓存键取自操作者自身的身份标识。
+     */
     public void sync(IFlowOperator flowOperator) {
-        Map<Long, IFlowOperator> operatorCaches = this.getCache();
-        operatorCaches.put(flowOperator.getUserId(), flowOperator);
+        Map<String, IFlowOperator> operatorCaches = this.getCache();
+        operatorCaches.put(cacheKey(flowOperator.getUserId(), OperatorIdentity.of(flowOperator).value()), flowOperator);
         this.cache.set(operatorCaches);
     }
 
+    /**
+     * 读取操作者（默认身份）。
+     */
     public IFlowOperator get(long id, Supplier<IFlowOperator> operatorLoader) {
-        Map<Long, IFlowOperator> operatorCaches = this.getCache();
-        IFlowOperator operator = operatorCaches.get(id);
+        return this.get(id, OperatorIdentity.DEFAULT.value(), operatorLoader);
+    }
+
+    /**
+     * 按身份读取操作者，未命中时通过 {@code operatorLoader} 加载并回填缓存。
+     *
+     * @param id             人员 id
+     * @param identity       身份标识，{@code null} 与空串等价
+     * @param operatorLoader 缓存未命中时的加载器
+     * @return 操作者，加载不到时返回 {@code null}
+     */
+    public IFlowOperator get(long id, String identity, Supplier<IFlowOperator> operatorLoader) {
+        Map<String, IFlowOperator> operatorCaches = this.getCache();
+        String key = cacheKey(id, identity);
+        IFlowOperator operator = operatorCaches.get(key);
         if (operator != null) {
             return operator;
         }
 
         operator = operatorLoader.get();
-        if (operator != null) {
-            operatorCaches.put(id, operator);
+        // 非默认身份且下游未按身份返回副本时，加载结果的身份与缓存键不一致。
+        // 此时不能登记，否则同线程后续按该身份的读取都会命中这个错误身份的对象（issue #288 评审修复）。
+        if (operator != null && isIdentityMatched(operator, identity)) {
+            operatorCaches.put(key, operator);
             this.cache.set(operatorCaches);
         }
         return operator;
     }
 
+    /**
+     * 判断加载结果的身份是否与请求的身份一致。
+     *
+     * <p>默认身份的读取保持历史行为（批量路径与单条路径都以默认身份为标识无关入口），
+     * 只有「请求了非默认身份、但拿回的却是另一个身份」才视为不一致。
+     */
+    private static boolean isIdentityMatched(IFlowOperator operator, String requestedIdentity) {
+        if (OperatorIdentity.of(requestedIdentity).isDefault()) {
+            return true;
+        }
+        return OperatorKey.of(operator).identityEquals(requestedIdentity);
+    }
 
+    /**
+     * 批量读取操作者（默认身份）。
+     *
+     * <p>批量加载没有身份维度（下游网关的 {@code findByIds} 只按 id 查询），
+     * 因此这里固定使用默认身份作为缓存键，与历史行为一致。
+     */
     public List<IFlowOperator> find(List<Long> ids, IFlowOperatorFinder flowOperatorFinder) {
+        return this.find(ids, OperatorIdentity.DEFAULT.value(), flowOperatorFinder);
+    }
+
+    /**
+     * 按身份批量读取操作者（issue #288 衍生 / #293）。
+     *
+     * <p>用于「一批人员以同一个身份参与流程」的场景（例如同一部门下的多个审批人）：
+     * 结果登记在 {@code (id, identity)} 键下，按同一身份读取时可直接命中，
+     * 避免同一批人员被逐条回查。
+     *
+     * @param ids             人员 id 列表
+     * @param identity        身份标识，{@code null} 与空串等价
+     * @param operatorFinder  缓存未命中时的批量加载器
+     * @return 操作者列表（按入参 ids 顺序，加载不到的 id 会被跳过）
+     */
+    public List<IFlowOperator> find(List<Long> ids, String identity, IFlowOperatorFinder operatorFinder) {
         if (ids == null || ids.isEmpty()) {
             return null;
         }
@@ -68,17 +143,26 @@ public class FlowOperatorLocalThreadCache {
             return null;
         }
 
-        Map<Long, IFlowOperator> operatorCaches = this.getCache();
+        String normalizedIdentity = OperatorIdentity.of(identity).value();
+
+        Map<String, IFlowOperator> operatorCaches = this.getCache();
 
         List<Long> queryIds = ids.stream()
-                .filter((id) -> !operatorCaches.containsKey(id))
+                .filter((id) -> !operatorCaches.containsKey(cacheKey(id, normalizedIdentity)))
                 .toList();
 
         if (!queryIds.isEmpty()) {
-            List<IFlowOperator> newOperatorList = flowOperatorFinder.find(queryIds);
+            List<IFlowOperator> newOperatorList = operatorFinder.find(queryIds);
             if (newOperatorList != null && !newOperatorList.isEmpty()) {
                 for (IFlowOperator operator : newOperatorList) {
-                    operatorCaches.put(operator.getUserId(), operator);
+                    // 结果按「请求身份」登记，而不是操作者对象自带身份：
+                    // 调用方是按该身份发起查询的，登记键必须与读取键一致，否则读取时必然落空。
+                    // 但「请求了非默认身份、对象却是另一个身份」时不能登记——否则该身份键被错误对象污染，
+                    // 同线程后续按身份的单条读取会直接命中它，身份被静默替换（issue #288 评审修复）。
+                    if (!isIdentityMatched(operator, normalizedIdentity)) {
+                        continue;
+                    }
+                    operatorCaches.put(cacheKey(operator.getUserId(), normalizedIdentity), operator);
                 }
                 this.cache.set(operatorCaches);
             }
@@ -87,7 +171,7 @@ public class FlowOperatorLocalThreadCache {
         // 按入参 ids 顺序返回，避免缓存命中情况影响结果顺序，保证多人审批顺序稳定
         List<IFlowOperator> operatorList = new ArrayList<>();
         for (long id : ids) {
-            IFlowOperator operator = operatorCaches.get(id);
+            IFlowOperator operator = operatorCaches.get(cacheKey(id, normalizedIdentity));
             if (operator != null) {
                 operatorList.add(operator);
             }

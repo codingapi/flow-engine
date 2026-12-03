@@ -42,6 +42,10 @@ public interface FlowOperatorGateway {
 }
 ```
 
+> 多身份场景还需覆盖两个 `default` 重载 `get(long, String)` 与 `findByIds(List<Long>, String)`；
+> 不覆盖时它们退化为忽略身份的上面两个方法，请求里声明的身份不会写入记录。
+> 详见 [多身份参与](../../Integration/operator-identity.md) 3.2。
+
 ### 缓存机制
 
 - 每次 `FlowService` 操作前调用 `FlowOperatorLocalThreadCache.clear()` 清理缓存

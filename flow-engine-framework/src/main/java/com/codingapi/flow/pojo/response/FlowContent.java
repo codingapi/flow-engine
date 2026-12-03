@@ -8,6 +8,8 @@ import com.codingapi.flow.manager.ActionManager;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.workflow.Workflow;
@@ -309,17 +311,41 @@ public class FlowContent {
         if (currentRecord == null || currentNodeRecords == null) {
             return List.of();
         }
-        long currentOperatorId = currentRecord.getCurrentOperatorId();
-        Map<Long, FlowOperator> operators = new LinkedHashMap<>();
+        return resolveCurrentNodeOperators(currentRecord, currentNodeRecords);
+    }
+
+    /**
+     * 计算当前节点实例中的待审批人员（按参与人去重，排除当前操作人）。
+     *
+     * <p>去重口径由身份匹配策略决定（issue #297）：{@code STRICT} 下参与人由
+     * {@code (人员id, 身份)} 共同标识（issue #288 衍生 / #290）；{@code USER_ONLY} 下同一个人
+     * 只算一个参与人。
+     *
+     * @param currentRecord      当前流程记录（用于取当前操作人与其身份）
+     * @param currentNodeRecords 当前节点的流程记录
+     * @return 待审批人员列表（保持记录顺序）
+     */
+    static List<FlowOperator> resolveCurrentNodeOperators(FlowRecord currentRecord, List<FlowRecord> currentNodeRecords) {
+        Map<String, FlowOperator> operators = new LinkedHashMap<>();
         for (FlowRecord record : currentNodeRecords) {
             if (record == null || !currentRecord.getProcessId().equals(record.getProcessId())) {
                 continue;
             }
-            if (!record.isPendingApproval() || record.getCurrentOperatorId() == currentOperatorId) {
+            if (!record.isPendingApproval()) {
                 continue;
             }
-            operators.putIfAbsent(record.getCurrentOperatorId(),
-                    new FlowOperator(record.getCurrentOperatorId(), record.getCurrentOperatorName()));
+            // 排除当前操作人时按身份匹配策略判断（issue #297）：USER_ONLY 下同一人换身份仍视为本人
+            if (OperatorIdentityContext.getInstance()
+                    .matches(currentRecord.currentOperatorKey(), record.currentOperatorKey())) {
+                continue;
+            }
+            // 去重键就是参与人键：USER_ONLY 下同一个人只展示一次，STRICT 下按 (人员id, 身份) 区分。
+            // 键格式由 OperatorKey 唯一定义，这里不再判断模式后自行拼接。
+            String operatorKey = record.currentOperatorKey()
+                    .key(OperatorIdentityContext.getInstance().matchMode());
+            operators.putIfAbsent(operatorKey,
+                    new FlowOperator(record.getCurrentOperatorId(), record.getCurrentOperatorName(),
+                            record.getCurrentOperatorIdentity()));
         }
         return List.copyOf(operators.values());
     }
@@ -336,7 +362,8 @@ public class FlowContent {
     public void pushRecords(FlowRecord record, List<FlowRecord> mergeRecords) {
         this.recordId = record.getId();
         this.processId = record.getProcessId();
-        this.createOperator = new FlowOperator(record.getCreateOperatorId(), record.getCreateOperatorName());
+        this.createOperator = new FlowOperator(record.getCreateOperatorId(), record.getCreateOperatorName(),
+                record.getCreateOperatorIdentity());
         this.mergeable = record.isTodo() && record.isMergeable();
         this.flowState = record.getFlowState();
         this.recordState = record.getRecordState();
@@ -352,8 +379,10 @@ public class FlowContent {
             body.setNodeId(item.getNodeId());
             body.setNodeName(item.getNodeName());
             body.setNodeType(item.getNodeType());
-            body.setSubmitOperator(new FlowOperator(item.getSubmitOperatorId(), item.getSubmitOperatorName()));
-            body.setCreatedOperator(new FlowOperator(item.getCreateOperatorId(), item.getCreateOperatorName()));
+            body.setSubmitOperator(new FlowOperator(item.getSubmitOperatorId(), item.getSubmitOperatorName(),
+                    item.getSubmitOperatorIdentity()));
+            body.setCreatedOperator(new FlowOperator(item.getCreateOperatorId(), item.getCreateOperatorName(),
+                    item.getCreateOperatorIdentity()));
             body.setTitle(item.getTitle());
             body.setData(item.getFormData());
             body.setRecordState(item.getRecordState());
@@ -376,7 +405,8 @@ public class FlowContent {
             history.setNodeId(item.getNodeId());
             history.setNodeType(item.getNodeType());
             history.setUpdateTime(item.getUpdateTime());
-            history.setCurrentOperator(new FlowOperator(item.getCurrentOperatorId(), item.getCurrentOperatorName()));
+            history.setCurrentOperator(new FlowOperator(item.getCurrentOperatorId(), item.getCurrentOperatorName(),
+                    item.getCurrentOperatorIdentity()));
             this.histories.add(history);
         }
     }

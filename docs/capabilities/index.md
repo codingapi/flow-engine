@@ -17,6 +17,7 @@
 | [flow-engine-framework/node](./flow-engine-framework/node.md) | flow-engine-framework | 流程节点体系，包含 19 种节点类型、节点接口层次和节点工厂 | 后端 | 项目自有 |
 | [flow-engine-framework/node-view-javascript](./flow-engine-framework/node-view-javascript.md) | flow-engine-framework | 节点视图脚本能力，支持视图脚本的缓存、保存与查询（含缓存自动清理） | 后端 | 项目自有 |
 | [flow-engine-framework/operator-assignment](./flow-engine-framework/operator-assignment.md) | flow-engine-framework | 操作人分配能力，支持发起人/审批人设定的分配校验与落库 | 后端 | 项目自有 |
+| [flow-engine-framework/operator-identity](./flow-engine-framework/operator-identity.md) | flow-engine-framework | 多身份参与模型，身份值对象、参与人标识、匹配模式策略与两个唯一真源（相等判定、键生成） | 后端 | 项目自有 |
 | [flow-engine-framework/repository](./flow-engine-framework/repository.md) | flow-engine-framework | 仓储抽象层，定义流程引擎的持久化接口和仓储持有者上下文 | 后端 | 项目自有 |
 | [flow-engine-framework/script](./flow-engine-framework/script.md) | flow-engine-framework | Groovy 脚本运行时，包含脚本注册表、脚本类型封装和脚本执行上下文 | 后端 | 项目自有 |
 | [flow-engine-framework/sub-process](./flow-engine-framework/sub-process.md) | flow-engine-framework | 子流程聚合执行能力，支持批量创建、主流程等待、脚本结果判定、异常跳转与数据重置（退回重走） | 后端 | 项目自有 |
@@ -31,4 +32,4 @@
 
 ---
 
-**统计**: 共 22 篇 — 已实现 22 / 计划中 0 / 已废弃 0
+**统计**: 共 23 篇 — 已实现 23 / 计划中 0 / 已废弃 0

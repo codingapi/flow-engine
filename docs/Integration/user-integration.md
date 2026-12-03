@@ -14,11 +14,26 @@ package com.codingapi.flow.gateway;
 /** 流程操作者防腐层 */
 public interface FlowOperatorGateway {
     IFlowOperator get(long id);
+
+    /** 按 (id, identity) 取用户，default 退化为 get(id)；多身份场景需覆盖（见「多身份参与」） */
+    default IFlowOperator get(long id, String identity) {
+        return get(id);
+    }
+
     List<IFlowOperator> findByIds(List<Long> ids);
+
+    /** 按 (ids, identity) 批量取用户，default 退化为 findByIds(ids)；多身份场景需一并覆盖 */
+    default List<IFlowOperator> findByIds(List<Long> ids, String identity) {
+        return findByIds(ids);
+    }
 }
 ```
 
 引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra` 也不提供），必须由业务方提供一个 Spring Bean。
+
+> 同一人员以多个身份参与流程时（例如同时隶属两个部门），需要覆盖 `get(long, String)`；
+> 流程树、人员设定等批量路径还需要覆盖 `findByIds(List<Long>, String)`，只覆盖单条会让批量路径退化为默认身份。
+> 详见 [多身份参与](./operator-identity.md) 3.2。
 
 ### 1.2 `IFlowOperator`（流程操作人）
 
@@ -36,12 +51,18 @@ public interface IFlowOperator extends IUser {
     String getName();                                      // 用户名称
     boolean isFlowManager();                               // 流程管理员可强制干预流程
     IFlowOperator forwardOperator(GroovyScriptRequest request); // 转交审批人；无需转交返回 null
+
+    /** 身份标识，空串表示默认身份（default 方法，存量实现无需改动） */
+    default String getIdentity() {
+        return OperatorIdentity.DEFAULT.value();
+    }
 }
 ```
 
 要点：
 
 - 父接口 `IUser`（来自外部依赖 `com.codingapi.springboot:springboot-starter`）为**空标记接口**，无需实现任何方法。
+- `getIdentity()` 是 `default` 方法，返回 `null` 或空串都表示默认身份；多身份场景需覆盖它（见 [多身份参与](./operator-identity.md)）。
 - `isFlowManager()` 返回 `true` 表示流程管理员：开启干预策略时，管理员可强制审批他人待办（见 [扩展点](./extension-points.md#工作流策略)）。
 - `forwardOperator(request)` 实现「转交审批」（转办链）：返回转交目标操作人，无需转交时返回 `null`。引擎在审批时调用 `session.loadFinalForwardOperator(...)` 递归解析转交链。
 
@@ -64,7 +85,8 @@ public class GatewayContext {
 ```
 
 - **注入方式**：`GatewayContext.getInstance().setFlowOperatorGateway(bean)`，由 starter 的 `GatewayContextRegister`（`InitializingBean`）在启动时执行。
-- **线程缓存** `FlowOperatorLocalThreadCache`（`flow-engine-framework/.../cache/FlowOperatorLocalThreadCache.java`）：`ThreadLocal<Map<Long, IFlowOperator>>`，未命中时调用网关并回写；`find` 会过滤 null/<=0 的 id、去重、保序返回（保证多人审批顺序稳定）。`FlowService` 每个操作入口都会 `clear()` 该缓存。
+- **线程缓存** `FlowOperatorLocalThreadCache`（`flow-engine-framework/.../cache/FlowOperatorLocalThreadCache.java`）：`ThreadLocal<Map<...>>`，未命中时调用网关并回写；`find` 会过滤 null/<=0 的 id、去重、保序返回（保证多人审批顺序稳定）。缓存键由 `OperatorKey#key()` 生成，**含身份**。`FlowService` 每个操作入口都会 `clear()` 该缓存。
+- **带身份的读取**：`GatewayContext.getFlowOperator(userId, identity)` / `findByIds(ids, identity)` 是新增重载；批量结果身份不符时会逐条回退单条按身份回查（见 [多身份参与](./operator-identity.md) 3.2）。
 
 ## 3. 集成示例（完整可运行）
 

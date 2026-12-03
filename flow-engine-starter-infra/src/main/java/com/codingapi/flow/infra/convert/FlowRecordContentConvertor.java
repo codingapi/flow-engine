@@ -2,6 +2,7 @@ package com.codingapi.flow.infra.convert;
 
 import com.codingapi.flow.infra.entity.FlowRecordEntity;
 import com.codingapi.flow.infra.entity.FlowTodoRecordEntity;
+import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.pojo.response.FlowRecordContent;
 import com.codingapi.flow.record.FlowRecord;
 
@@ -21,11 +22,14 @@ public class FlowRecordContentConvertor {
         content.setReadTime(todoRecord.getReadTime());
         content.setCurrentOperatorId(todoRecord.getCurrentOperatorId());
         content.setCurrentOperatorName(todoRecord.getCurrentOperatorName());
+        content.setCurrentOperatorIdentity(OperatorIdentity.of(todoRecord.getCurrentOperatorIdentity()).value());
         content.setSubmitOperatorId(todoRecord.getSubmitOperatorId());
         content.setSubmitOperatorName(todoRecord.getSubmitOperatorName());
+        content.setSubmitOperatorIdentity(OperatorIdentity.of(todoRecord.getSubmitOperatorIdentity()).value());
         content.setCreateTime(todoRecord.getCreateTime());
         content.setCreateOperatorId(todoRecord.getCreateOperatorId());
         content.setCreateOperatorName(todoRecord.getCreateOperatorName());
+        content.setCreateOperatorIdentity(OperatorIdentity.of(todoRecord.getCreateOperatorIdentity()).value());
         content.setTodoKey(todoRecord.getTodoKey());
         content.setMargeCount(todoRecord.getMargeCount());
         content.setMergeable(todoRecord.getMergeable());
@@ -51,17 +55,24 @@ public class FlowRecordContentConvertor {
         content.setReadTime(record.getReadTime());
         content.setCurrentOperatorId(record.getCurrentOperatorId());
         content.setCurrentOperatorName(record.getCurrentOperatorName());
+        content.setCurrentOperatorIdentity(OperatorIdentity.of(record.getCurrentOperatorIdentity()).value());
         content.setSubmitOperatorId(record.getSubmitOperatorId());
         content.setSubmitOperatorName(record.getSubmitOperatorName());
+        content.setSubmitOperatorIdentity(OperatorIdentity.of(record.getSubmitOperatorIdentity()).value());
         content.setCreateTime(record.getCreateTime());
         content.setCreateOperatorId(record.getCreateOperatorId());
         content.setCreateOperatorName(record.getCreateOperatorName());
+        content.setCreateOperatorIdentity(OperatorIdentity.of(record.getCreateOperatorIdentity()).value());
         content.setMergeable(record.getMergeable());
         content.setRecordId(record.getId());
         content.setTimeoutTime(record.getTimeoutTime());
         content.setRecordState(record.getRecordState());
         content.setFlowState(record.getFlowState());
         content.setNotify(record.getNotify());
+        // issue #306：已办列表的办理人（历史数据为空，身份统一归一化为默认身份）
+        content.setHandleOperatorId(record.getHandleOperatorId());
+        content.setHandleOperatorName(record.getHandleOperatorName());
+        content.setHandleOperatorIdentity(OperatorIdentity.of(record.getHandleOperatorIdentity()).value());
         return content;
     }
 }

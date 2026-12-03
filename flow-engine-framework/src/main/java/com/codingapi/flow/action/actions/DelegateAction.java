@@ -73,6 +73,7 @@ public class DelegateAction extends BaseAction {
 
         FlowRecord currentRecord = flowSession.getCurrentRecord();
         currentRecord.update(flowSession, true);
+        currentRecord.markHandleOperator(flowSession.getCurrentOperator());
 
         recordList.add(currentRecord);
         flowEvents.add(new FlowRecordDoneEvent(currentRecord, flowSession.isMock()));

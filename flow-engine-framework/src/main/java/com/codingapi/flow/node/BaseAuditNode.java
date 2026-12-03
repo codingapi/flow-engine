@@ -11,6 +11,9 @@ import com.codingapi.flow.javscript.annotation.NodeViewScript;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.strategy.node.MultiOperatorAuditStrategy;
@@ -232,6 +235,11 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
             if(errorThrow==null){
                 throw FlowValidationException.nodeRequired("errorTrigger");
             }
+            // 异常提示（issue #296）：阻断本次操作并把提示信息交给调用方，避免默认「回退至开始节点」
+            // 造成发起人误以为流程已正常流转
+            if(errorThrow.isPrompt()){
+                throw FlowValidationException.nextNodeOperatorEmpty(this.getId(), this.getName(), errorThrow.getMessage());
+            }
             if(errorThrow.isNode()){
                 IFlowNode errorNode = errorThrow.getNode();
                 // 抄送/子流程节点不产生有效记录，跳转会静默停滞
@@ -249,6 +257,10 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
                 }
                 return errorNode.generateCurrentRecords(errorSession);
             }else {
+                // 指定人员兜底：结果为空视为配置无效，否则会生成空记录让流程静默停滞
+                if (!errorThrow.hasOperators()) {
+                    throw FlowValidationException.nodeRequired("errorTrigger");
+                }
                 operatorManager = new OperatorManager(errorThrow.getOperators());
             }
         }
@@ -261,12 +273,16 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
         // 即当前节点待办记录"处理（resetAddAudit、先清后存等），自动通过的留痕记录落库/事件副作用会破坏其语义。
         if (nodeStrategyManager.isSameOperatorAutoPass()
                 && session.getCurrentOperator() != null
-                && session.getCurrentOperator().getUserId() == session.getSubmitOperatorId()
+                && OperatorIdentityContext.getInstance().matches(
+                        OperatorKey.of(session.getCurrentOperator()),
+                        OperatorKey.of(session.getSubmitOperatorId(), OperatorIdentity.of(session.getSubmitOperator()).value()))
                 && session.getCurrentAction() != null
                 && ActionType.PASS.name().equalsIgnoreCase(session.getCurrentAction().type())) {
             long submitOperatorId = session.getSubmitOperatorId();
+            String submitOperatorIdentity = OperatorIdentity.of(session.getSubmitOperator()).value();
             operators = operators.stream()
-                    .filter(operator -> operator.getUserId() != submitOperatorId)
+                    .filter(operator -> !OperatorIdentityContext.getInstance()
+                            .matches(OperatorKey.of(operator), OperatorKey.of(submitOperatorId, submitOperatorIdentity)))
                     .toList();
             // 全部审批人均与提交人一致，当前节点自动通过：生成留痕记录并继续向后续节点生成记录（issue #226）
             if (operators.isEmpty()) {

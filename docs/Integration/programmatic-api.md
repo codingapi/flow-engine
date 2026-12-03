@@ -16,6 +16,8 @@ public class FlowService {
     void delete(FlowDeleteRequest request);                              // 删除（仅未流转实例）
     void urge(FlowUrgeRequest request);                                  // 催办
     void resetSubProcess(FlowSubProcessResetRequest request);            // 子流程数据重置（独立接口）
+    long reissue(FlowReissueRequest request);                            // 已完成流程二次发起 → 新记录 id
+    FlowForceSyncResult forceSync(FlowForceSyncRequest request);         // 运行中实例强制同步最新设计
 }
 ```
 
@@ -28,6 +30,8 @@ request.setOperatorId(1001L);
 request.setActionId(startSaveActionId);
 request.setFormData(Map.of("days", 3));
 request.setOperatorSelectMap(Map.of(approvalNodeId, List.of(1002L)));
+// 需要「同一人员的多个身份」时改用 operatorSelectOperators（优先于 operatorSelectMap）
+// request.setOperatorSelectOperators(Map.of(approvalNodeId, List.of(OperatorKey.of(1002L, "department1"))));
 long recordId = flowService.create(request);
 ```
 
@@ -36,13 +40,14 @@ long recordId = flowService.create(request);
 ```java
 FlowActionRequest request = new FlowActionRequest();
 request.setRecordId(recordId);
-request.setOperatorId(1001L);
 request.setFormData(Map.of("days", 3));
 
 FlowAdviceBody advice = new FlowAdviceBody();
 advice.setActionId(passActionId);
 advice.setAdvice("同意");
 advice.setSignKey("signature");
+advice.setOperatorId(1001L);              // 操作人属于 advice，FlowActionRequest 没有该字段
+advice.setOperatorIdentity("department1"); // 可选：本次操作身份（默认身份传空串/null）
 request.setAdvice(advice);
 
 ActionResponse response = flowService.action(request);
@@ -101,6 +106,12 @@ Page<FlowRecordContent> findAll(PageRequest request);                       // �
 Page<FlowRecordContent> findTodoRecordPage(long userId, PageRequest request);   // 待办
 Page<FlowRecordContent> findNotifyRecordPage(long userId, PageRequest request); // 抄送
 Page<FlowRecordContent> findDoneRecordPage(long userId, PageRequest request);   // 已办
+Page<FlowRecordContent> findRunningInstancePage(String workCode, String title, PageRequest request); // 运行中实例（强制同步用）
+
+// 带身份的重载：均为 default，默认退化为「只按人员」；实现方需覆盖才能让 identityScope=LOCKED 生效
+default Page<FlowRecordContent> findTodoRecordPage(long userId, String identity, PageRequest request);
+default Page<FlowRecordContent> findNotifyRecordPage(long userId, String identity, PageRequest request);
+default Page<FlowRecordContent> findDoneRecordPage(long userId, String identity, PageRequest request);
 ```
 
 生产实现由 `flow-engine-starter-query` 提供（JPA）；Mock 由 `FlowRecordQueryMockService` 提供。
