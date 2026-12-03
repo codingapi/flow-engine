@@ -3,7 +3,8 @@ package com.codingapi.flow.manager;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.strategy.workflow.IWorkflowStrategy;
 import com.codingapi.flow.strategy.workflow.InterfereStrategy;
 import lombok.AllArgsConstructor;
@@ -53,13 +54,13 @@ public class WorkflowStrategyManager {
      * @param recordOperatorId 记录操作者id
      */
     public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId) {
-        this.verifyOperator(currentOperator, recordOperatorId, OperatorIdentity.DEFAULT);
+        this.verifyOperator(currentOperator, recordOperatorId, OperatorIdentity.DEFAULT.value());
     }
 
     /**
      * 验证操作者。
      *
-     * <p>是否要求身份一致由 {@link OperatorIdentityPolicy} 决定（issue #297）：
+     * <p>是否要求身份一致由 {@link OperatorIdentityContext} 决定（issue #297）：
      * <ul>
      *     <li>{@code STRICT}：参与人由 {@code (userId, identity)} 共同决定（issue #288）；</li>
      *     <li>{@code USER_ONLY}：只校验 userId，同一人换身份依然可以办理自己的待办。</li>
@@ -70,7 +71,9 @@ public class WorkflowStrategyManager {
      * @param recordOperatorIdentity 记录操作者身份标识，{@code null} 与空串等价
      */
     public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId, String recordOperatorIdentity) {
-        boolean operatorMatched = OperatorIdentityPolicy.matches(currentOperator, recordOperatorId, recordOperatorIdentity);
+        OperatorKey currentKey = currentOperator == null ? null : OperatorKey.of(currentOperator);
+        boolean operatorMatched = OperatorIdentityContext.getInstance()
+                .matches(currentKey, OperatorKey.of(recordOperatorId, recordOperatorIdentity));
         if (!this.isEnableInterfere()) {
             if (!operatorMatched) {
                 throw FlowStateException.operatorNotMatch();

@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 流程引擎配置（issue #297）。
  *
  * <p>配置前缀 {@code codingapi.flow}，启动时由 {@code AutoConfiguration} 写入框架层的
- * {@link com.codingapi.flow.operator.OperatorIdentityPolicy}。
+ * {@link com.codingapi.flow.operator.OperatorIdentityContext}。
  *
  * <p>示例（{@code application.properties}）：
  * <pre>

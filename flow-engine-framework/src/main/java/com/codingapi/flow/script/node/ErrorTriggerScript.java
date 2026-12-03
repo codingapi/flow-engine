@@ -61,7 +61,8 @@ public class ErrorTriggerScript {
         }
 
         ErrorThrow errorThrow = new ErrorThrow();
-        errorThrow.setOperators(OperatorScriptResultResolver.resolve(session, value, SCRIPT_TYPE));
+        errorThrow.setOperators(
+                new OperatorScriptResultResolver(session.getRepositoryHolder(), SCRIPT_TYPE).resolve(value));
         return errorThrow;
 
     }
@@ -109,7 +110,8 @@ public class ErrorTriggerScript {
 
     private ErrorThrow parseOperators(FlowSession session, List<?> operators) {
         ErrorThrow errorThrow = new ErrorThrow();
-        errorThrow.setOperators(OperatorScriptResultResolver.resolve(session, operators, SCRIPT_TYPE));
+        errorThrow.setOperators(
+                new OperatorScriptResultResolver(session.getRepositoryHolder(), SCRIPT_TYPE).resolve(operators));
         return errorThrow;
     }
 

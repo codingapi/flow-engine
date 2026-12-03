@@ -183,7 +183,7 @@ public class FlowSession {
                 .distinct()
                 .sorted(Comparator.comparingLong(OperatorKey::operatorId).thenComparing(OperatorKey::identity))
                 .toList();
-        return OperatorScriptResultResolver.resolve(repositoryHolder, operatorKeys, "previousNode");
+        return new OperatorScriptResultResolver(repositoryHolder, "previousNode").resolve(operatorKeys);
     }
 
     /**

@@ -39,7 +39,7 @@ public class OperatorLoadScript {
         Object scriptResult = FlowScriptRuntimeContext.getInstance()
                 .getGroovyScript(script)
                 .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
-        return OperatorScriptResultResolver.resolve(session, scriptResult, SCRIPT_TYPE);
+        return new OperatorScriptResultResolver(session.getRepositoryHolder(), SCRIPT_TYPE).resolve(scriptResult);
     }
 
     /**

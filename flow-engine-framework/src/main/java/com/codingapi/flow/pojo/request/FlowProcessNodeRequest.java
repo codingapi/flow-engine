@@ -34,11 +34,11 @@ public class FlowProcessNodeRequest {
 
 
     public FlowProcessNodeRequest(long id, long operatorId, Map<String, Object> formData) {
-        this(id, operatorId, OperatorIdentity.DEFAULT, formData);
+        this(id, operatorId, OperatorIdentity.DEFAULT.value(), formData);
     }
 
     public FlowProcessNodeRequest(String id, long operatorId, Map<String, Object> formData) {
-        this(id, operatorId, OperatorIdentity.DEFAULT, formData);
+        this(id, operatorId, OperatorIdentity.DEFAULT.value(), formData);
     }
 
     public FlowProcessNodeRequest(long id, long operatorId, String operatorIdentity, Map<String, Object> formData) {

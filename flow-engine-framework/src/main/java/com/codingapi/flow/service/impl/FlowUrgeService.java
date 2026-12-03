@@ -11,7 +11,7 @@ import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.manager.WorkflowStrategyManager;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowUrgeRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.service.FlowRecordService;
@@ -61,12 +61,8 @@ public class FlowUrgeService {
             throw FlowStateException.recordNotSupportRevoke();
         }
 
-        long currentOperatorId = currentRecord.getCurrentOperatorId();
-        // issue #297：身份是否参与判定由 OperatorIdentityPolicy 统一控制
-        if (!OperatorIdentityPolicy.matches(request.getOperatorId(), request.getOperatorIdentity(),
-                currentOperatorId, currentRecord.getCurrentOperatorIdentity())) {
-            throw FlowStateException.operatorNotMatch();
-        }
+        // issue #297：身份是否参与判定由 OperatorIdentityContext 统一控制
+        currentRecord.verifyOperator(OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
 
         UrgeInterval urgeInterval = repositoryHolder.getLatestUrgeInterval(currentRecord.getProcessId(), request.getRecordId());
         if (urgeInterval != null) {
@@ -82,7 +78,8 @@ public class FlowUrgeService {
             }
         }
 
-        IFlowOperator currentOperator = flowOperatorGateway.get(currentOperatorId, request.getOperatorIdentity());
+        IFlowOperator currentOperator = flowOperatorGateway.get(
+                currentRecord.getCurrentOperatorId(), request.getOperatorIdentity());
 
         List<FlowRecord> todoRecords = flowRecordService.findFlowRecordTodoRecords(currentRecord.getProcessId());
         // 保存催办记录

@@ -24,7 +24,7 @@ import com.codingapi.flow.node.nodes.ParallelNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.node.nodes.SubProcessNode;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -119,7 +119,7 @@ class FlowSubProcessResetServiceTest {
 
     @AfterEach
     void resetIdentityPolicy() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     /**
@@ -556,7 +556,7 @@ class FlowSubProcessResetServiceTest {
      */
     @Test
     void shouldAllowResetWithOtherIdentityOfSameOperatorInUserOnlyMode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         FlowRecord finalTodo = prepareResetAtFinalApproval();
 
         SubProcessRecord passedGroup = factory.subProcessRepository

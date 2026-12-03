@@ -3,6 +3,7 @@ package com.codingapi.flow.api.controller;
 import com.codingapi.flow.mock.MockInstance;
 import com.codingapi.flow.mock.MockInstanceFactory;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.api.OperatorIdentityHeader;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.pojo.request.*;
 import com.codingapi.flow.pojo.response.ActionResponse;
@@ -67,21 +68,21 @@ public class FlowRecordController {
     private String loadCurrentOperatorIdentity() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
-        String raw = OperatorIdentity.pick(
-                request.getHeader(OperatorIdentity.HEADER_OPERATOR_IDENTITY),
+        String raw = OperatorIdentityHeader.resolve(
+                request.getHeader(OperatorIdentityHeader.OPERATOR_IDENTITY),
                 request.getParameter("operatorIdentity"),
                 request.getParameterMap().containsKey("operatorIdentity"));
         if (raw != null) {
             // 入口即校验：长度 / 分隔符 / 控制字符不合法时直接拒绝，避免拖到落库阶段才失败
-            return OperatorIdentity.validate(raw);
+            return OperatorIdentity.of(raw).validate().value();
         }
         // 覆盖了 operatorId（联调、无登录态场景）时不再继承登录用户的身份，
         // 否则会得到「目标人员 + 当前登录人身份」的错配组合（issue #288 评审修复）
         if (StringUtils.hasText(request.getParameter("operatorId"))) {
-            return OperatorIdentity.DEFAULT;
+            return OperatorIdentity.DEFAULT.value();
         }
         IFlowOperator current = (IFlowOperator) UserContext.getInstance().current();
-        return current == null ? OperatorIdentity.DEFAULT : OperatorIdentity.of(current);
+        return current == null ? OperatorIdentity.DEFAULT.value() : OperatorIdentity.of(current).value();
     }
 
     @GetMapping("/detail")

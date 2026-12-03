@@ -213,6 +213,6 @@ class FlowOperatorIdentityRecordTest {
         record.clearNotify();
 
         assertEquals(0, record.getForwardOperatorId());
-        assertEquals(OperatorIdentity.DEFAULT, record.getForwardOperatorIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), record.getForwardOperatorIdentity());
     }
 }

@@ -19,7 +19,7 @@ class OperatorIdentityTest {
         String identity = null;
 
         // when
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
 
         // then
         assertEquals("", normalized);
@@ -31,7 +31,7 @@ class OperatorIdentityTest {
         String identity = "department1";
 
         // when
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
 
         // then
         assertEquals("department1", normalized);
@@ -39,17 +39,17 @@ class OperatorIdentityTest {
 
     @Test
     void should_treat_null_and_empty_as_default() {
-        assertTrue(OperatorIdentity.isDefault(null));
-        assertTrue(OperatorIdentity.isDefault(""));
-        assertFalse(OperatorIdentity.isDefault("department1"));
+        assertTrue(OperatorIdentity.of((String) null).isDefault());
+        assertTrue(OperatorIdentity.of("").isDefault());
+        assertFalse(OperatorIdentity.of("department1").isDefault());
     }
 
     @Test
     void should_compare_identities_null_safe() {
-        assertTrue(OperatorIdentity.same(null, ""));
-        assertTrue(OperatorIdentity.same("department1", "department1"));
-        assertFalse(OperatorIdentity.same("department1", "department2"));
-        assertFalse(OperatorIdentity.same(null, "department1"));
+        assertTrue(OperatorIdentity.of((String) null).same(OperatorIdentity.of("")));
+        assertTrue(OperatorIdentity.of("department1").same(OperatorIdentity.of("department1")));
+        assertFalse(OperatorIdentity.of("department1").same(OperatorIdentity.of("department2")));
+        assertFalse(OperatorIdentity.of((String) null).same(OperatorIdentity.of("department1")));
     }
 
     @Test
@@ -58,8 +58,8 @@ class OperatorIdentityTest {
         IFlowOperator operator = new User(1, "张三");
 
         // when & then
-        assertEquals("", OperatorIdentity.of(operator));
-        assertEquals("", OperatorIdentity.of(null));
+        assertEquals("", OperatorIdentity.of(operator).value());
+        assertEquals("", OperatorIdentity.of((String) null).value());
     }
 
     @Test
@@ -97,7 +97,7 @@ class OperatorIdentityTest {
         IFlowOperator operator = new IdentityUser(1, "张三", "department1");
 
         // when & then
-        assertEquals("department1", OperatorIdentity.of(operator));
+        assertEquals("department1", OperatorIdentity.of(operator).value());
     }
 
     /**

@@ -34,9 +34,9 @@ public class FlowTodoRecordConvertor {
                 entity.getRecordId(),
                 entity.getTimeoutTime(),
                 // issue #288：历史数据 identity 列为 null，读取时统一归一化为默认身份
-                OperatorIdentity.normalize(entity.getCurrentOperatorIdentity()),
-                OperatorIdentity.normalize(entity.getSubmitOperatorIdentity()),
-                OperatorIdentity.normalize(entity.getCreateOperatorIdentity())
+                OperatorIdentity.of(entity.getCurrentOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getSubmitOperatorIdentity()).value(),
+                OperatorIdentity.of(entity.getCreateOperatorIdentity()).value()
         );
     }
 
@@ -72,9 +72,9 @@ public class FlowTodoRecordConvertor {
         entity.setRecordId(record.getRecordId());
         entity.setTimeoutTime(record.getTimeoutTime());
         // 写入前统一校验：长度与 DDL 列宽一致、禁止合并键分隔符与控制字符（issue #288 衍生 / #294）
-        entity.setCurrentOperatorIdentity(OperatorIdentity.validate(record.getCurrentOperatorIdentity()));
-        entity.setSubmitOperatorIdentity(OperatorIdentity.validate(record.getSubmitOperatorIdentity()));
-        entity.setCreateOperatorIdentity(OperatorIdentity.validate(record.getCreateOperatorIdentity()));
+        entity.setCurrentOperatorIdentity(OperatorIdentity.of(record.getCurrentOperatorIdentity()).validate().value());
+        entity.setSubmitOperatorIdentity(OperatorIdentity.of(record.getSubmitOperatorIdentity()).validate().value());
+        entity.setCreateOperatorIdentity(OperatorIdentity.of(record.getCreateOperatorIdentity()).validate().value());
         return entity;
     }
 }

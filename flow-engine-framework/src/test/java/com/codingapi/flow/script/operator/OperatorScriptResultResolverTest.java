@@ -48,14 +48,14 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_keep_default_identity_and_order_when_script_returns_user_ids() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(), List.of(2L, 1L));
 
         assertEquals(2, operators.size());
         assertEquals(2, operators.get(0).getUserId());
         assertEquals(1, operators.get(1).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(1).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(1).getIdentity());
     }
 
     /**
@@ -63,7 +63,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_apply_identity_when_script_returns_operator_keys() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(),
                 List.of(OperatorKey.of(2, "department1"), OperatorKey.of(1, null)));
 
@@ -71,7 +71,7 @@ class OperatorScriptResultResolverTest {
         assertEquals(2, operators.get(0).getUserId());
         assertEquals("department1", operators.get(0).getIdentity());
         assertEquals(1, operators.get(1).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(1).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(1).getIdentity());
     }
 
     /**
@@ -81,7 +81,7 @@ class OperatorScriptResultResolverTest {
     void should_use_operator_instance_directly_without_query() {
         IFlowOperator operator = User.withIdentity(2, "张三", "department1");
 
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(), List.of(operator));
 
         assertEquals(1, operators.size());
@@ -97,13 +97,13 @@ class OperatorScriptResultResolverTest {
     void should_resolve_mixed_forms_and_keep_script_order() {
         IFlowOperator direct = User.withIdentity(1, "lorne", "department3");
 
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(),
                 Arrays.asList(2L, OperatorKey.of(1, "department2"), direct));
 
         assertEquals(3, operators.size());
         assertEquals(2, operators.get(0).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
         assertEquals(1, operators.get(1).getUserId());
         assertEquals("department2", operators.get(1).getIdentity());
         assertSame(direct, operators.get(2));
@@ -115,7 +115,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_wrap_single_value_as_single_element() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(countingHolder.proxy(), 2L);
+        List<IFlowOperator> operators = resolve(countingHolder.proxy(), 2L);
 
         assertEquals(1, operators.size());
         assertEquals(2, operators.get(0).getUserId());
@@ -126,8 +126,8 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_return_empty_when_result_is_null_or_empty() {
-        assertTrue(OperatorScriptResultResolver.resolve(countingHolder.proxy(), null).isEmpty());
-        assertTrue(OperatorScriptResultResolver.resolve(countingHolder.proxy(), List.of()).isEmpty());
+        assertTrue(resolve(countingHolder.proxy(), null).isEmpty());
+        assertTrue(resolve(countingHolder.proxy(), List.of()).isEmpty());
     }
 
     /**
@@ -135,7 +135,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_skip_null_elements() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(), Arrays.asList(null, 2L));
 
         assertEquals(1, operators.size());
@@ -147,7 +147,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_not_merge_same_user_with_different_identity() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(),
                 List.of(OperatorKey.of(1, "department1"), OperatorKey.of(1, "department2")));
 
@@ -162,7 +162,7 @@ class OperatorScriptResultResolverTest {
     @Test
     void should_throw_validation_exception_when_element_unsupported() {
         FlowValidationException exception = assertThrows(FlowValidationException.class,
-                () -> OperatorScriptResultResolver.resolve(countingHolder.proxy(), List.of(new Object())));
+                () -> resolve(countingHolder.proxy(), List.of(new Object())));
 
         assertTrue(exception.getMessage().contains("java.lang.Object"),
                 "异常消息应包含不支持的元素类型，实际：" + exception.getMessage());
@@ -175,12 +175,12 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_parse_numeric_string_as_user_id() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(), List.of("2"));
 
         assertEquals(1, operators.size());
         assertEquals(2, operators.get(0).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
     }
 
     /**
@@ -188,7 +188,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_skip_non_positive_user_id() {
-        List<IFlowOperator> operators = OperatorScriptResultResolver.resolve(
+        List<IFlowOperator> operators = resolve(
                 countingHolder.proxy(), List.of(-1L, 2L));
 
         assertEquals(1, operators.size());
@@ -200,7 +200,7 @@ class OperatorScriptResultResolverTest {
      */
     @Test
     void should_query_in_batches_grouped_by_identity() {
-        OperatorScriptResultResolver.resolve(countingHolder.proxy(), List.of(
+        resolve(countingHolder.proxy(), List.of(
                 OperatorKey.of(1, "department1"),
                 OperatorKey.of(2, "department1"),
                 OperatorKey.of(1, "department2"),
@@ -208,6 +208,13 @@ class OperatorScriptResultResolverTest {
 
         assertEquals(3, countingHolder.batchQueryCount);
         assertEquals(0, countingHolder.singleQueryCount);
+    }
+
+    /**
+     * 一次解析 = 一个解析器实例：仓储经构造注入，调用方只传返回值
+     */
+    private static List<IFlowOperator> resolve(IRepositoryHolder repositoryHolder, Object scriptResult) {
+        return new OperatorScriptResultResolver(repositoryHolder, "operatorLoad").resolve(scriptResult);
     }
 
     /**

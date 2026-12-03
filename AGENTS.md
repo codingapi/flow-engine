@@ -113,6 +113,33 @@ cd flow-engine-example && mvn spring-boot:run
 - **在每次修改代码以后，要执行本地化的编译验证确保代码没有错误**
 - Java 代码遵循 Spring Boot 规范
 
+### 模型设计（分层 → 职责 → 抽象 → 实现）
+
+写新类 / 改结构前必须遵守 [docs/conventions/design/model-design.md](./docs/conventions/design/model-design.md)，顺序不可颠倒：
+
+0. **分层**：先判它属于业务（Domain）/ 数据（Repository）/ 技术细节（Infrastructure）哪一层，包位置对不对；Domain 不得依赖 JPA、HTTP、脚本引擎、上传格式处理；数据层不写业务判断。
+1. **职责**：一句话说清它为什么存在（不含「和」）；三条边界（谁能调用 / 依赖谁 / 返回值归谁）明确；名字能反推职责。
+2. **抽象**：共性提炼为唯一真源（不是复用，是唯一真源）；会变的部分与不变的部分分开；不跨抽象层取字段。
+3. **实现与命名**：按调用方的使用方式选模式（对象 / 策略 / 工厂 / Context / 事件 / 网关 / 仓储），命名必须体现模式；模式反推拆分。
+4. **形态**：禁止「空私有构造 + 公有静态方法」的工具类；上下文一律**构造注入**；**一个对象一个公有入口**；静态方法只允许无状态纯计算与类型自身语义；`private static` 可变字段必须收敛到 `XxxContext` / `XxxCache`。
+
+同一规则在包 / 类 / 方法三个尺度上递归适用，评审时追问：**这一层的职责和上一层是不是同一个粒度？**
+
+验收两条：**易维护**（新增一种能力 = 加文件，不改老流程的 `if`）+ **可验证**（新增先有失败用例；重构只能改调用形式，断言零改动）。
+
+### 多身份（Operator Identity）
+
+改 `com.codingapi.flow.operator` 或任何涉及「人员 + 身份」的代码前，必须遵守 [docs/conventions/domain/operator-identity.md](./docs/conventions/domain/operator-identity.md)。四条硬线：
+
+- **不得新增** `(long operatorId, String identity)` 形式的公开签名，一律传 `OperatorKey`；
+- 「是否同一参与人」只允许调 `OperatorKey#matches(..., mode)`，禁止内联 id/identity 比较；
+- 参与人键（缓存键 / Map 键 / 去重键）只允许由 `OperatorKey#key()` 产生，禁止自行拼字符串；
+- 匹配模式只能改变**判定**，不得在方法体里读 `matchMode()` 去改变**数据格式**（待办合并键、响应去重键）。
+
+提交前四问见规范正文；分批改造顺序 P1 相等收敛 → P2 键收敛 → P3 模式策略化 → P4 对象化 → P5 类型化，每批行为零变化且断言不改。
+
+存量待改造清单见 issue #309，样板改造见 issue #308。
+
 ### 测试规范
 
 本项目后端采用 JUnit 5 进行单元测试。

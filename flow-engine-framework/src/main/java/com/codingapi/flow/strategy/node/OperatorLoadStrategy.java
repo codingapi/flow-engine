@@ -82,7 +82,7 @@ public class OperatorLoadStrategy extends BaseStrategy {
      */
     private List<IFlowOperator> loadAssignedOperators(IRepositoryHolder repositoryHolder,
                                                       List<OperatorKey> assignedOperators) {
-        return OperatorScriptResultResolver.resolve(repositoryHolder, assignedOperators, "operatorAssignment");
+        return new OperatorScriptResultResolver(repositoryHolder, "operatorAssignment").resolve(assignedOperators);
     }
 
     /**

@@ -81,10 +81,10 @@ public class FlowTodoRecordRepositoryMockImpl implements FlowTodoRecordRepositor
      * 历史记录身份为 {@code null} 时按默认身份命中。
      */
     public List<FlowTodoRecord> findByOperatorId(long operatorId, String identity) {
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
         return cache.values().stream()
                 .filter(record -> record.getCurrentOperatorId() == operatorId
-                        && OperatorIdentity.same(record.getCurrentOperatorIdentity(), normalized))
+                        && OperatorIdentity.of(record.getCurrentOperatorIdentity()).same(OperatorIdentity.of(normalized)))
                 .toList();
     }
 

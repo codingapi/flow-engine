@@ -18,7 +18,7 @@ import com.codingapi.flow.node.nodes.ApprovalNode;
 import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -51,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 身份边界行为测试（issue #295 缺口 2 / 3 / 4 / 7）。
  *
  * <p>统一约定：身份不是权限，只是脚本执行与留痕信息。是否把「同一人的两个身份」当作同一参与人，
- * 由 {@link OperatorIdentityPolicy} 的匹配模式决定：
+ * 由 {@link OperatorIdentityContext} 的匹配模式决定：
  * <ul>
  *     <li>{@link OperatorIdentityMatchMode#USER_ONLY}：按人匹配，同人换身份可以办理自己的待办，
  *     加签 / 减签也按人判定；</li>
@@ -89,7 +89,7 @@ class OperatorIdentityBoundaryTest {
 
     @AfterEach
     void tearDown() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     // ==================== 缺口 2：撤回 / 催办的身份归属 ====================
@@ -102,7 +102,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_allow_revoke_with_other_identity_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         Workflow workflow = saveFlow("identity-revoke-user-only", APPROVER);
         long startRecordId = createFlow(workflow, DEPARTMENT_1);
         submit(workflow, startRecordId, DEPARTMENT_1);
@@ -140,7 +140,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_allow_urge_with_other_identity_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         Workflow workflow = saveFlow("identity-urge-user-only", APPROVER);
         long startRecordId = createFlow(workflow, DEPARTMENT_1);
         submit(workflow, startRecordId, DEPARTMENT_1);
@@ -175,7 +175,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_reject_add_audit_for_same_user_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         prepareApprovalRecordWithIdentity("identity-add-audit-user-only");
         FlowRecord approvalRecord = currentApprovalRecord();
 
@@ -206,7 +206,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_reduce_pending_record_of_same_user_with_other_identity_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         FlowRecord secondRecord = prepareSequenceApproval("identity-reduce-user-only");
 
         assertDoesNotThrow(() -> reduceAudit(APPROVER, SECOND_APPROVER));
@@ -282,7 +282,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_not_record_interfere_when_same_user_uses_other_identity() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         Workflow workflow = saveFlow("identity-interfere", APPROVER);
         long startRecordId = createFlow(workflow, DEPARTMENT_1);
 
@@ -305,7 +305,7 @@ class OperatorIdentityBoundaryTest {
      */
     @Test
     void should_auto_pass_when_same_user_uses_other_identity_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         Workflow workflow = saveAutoPassFlow("identity-auto-pass-user-only");
         long startRecordId = createFlow(workflow, DEPARTMENT_1);
         submit(workflow, startRecordId, DEPARTMENT_1);

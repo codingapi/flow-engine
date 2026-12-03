@@ -25,18 +25,18 @@ public class FlowOperator {
      * 兼容历史调用方的双参构造器，身份为默认身份
      */
     public FlowOperator(long id, String name) {
-        this(id, name, OperatorIdentity.DEFAULT);
+        this(id, name, OperatorIdentity.DEFAULT.value());
     }
 
     public FlowOperator(long id, String name, String identity) {
         this.id = id;
         this.name = name;
-        this.identity = OperatorIdentity.normalize(identity);
+        this.identity = OperatorIdentity.of(identity).value();
     }
 
     public FlowOperator(IFlowOperator flowOperator) {
         this.id = flowOperator.getUserId();
         this.name = flowOperator.getName();
-        this.identity = OperatorIdentity.of(flowOperator);
+        this.identity = OperatorIdentity.of(flowOperator).value();
     }
 }

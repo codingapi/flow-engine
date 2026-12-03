@@ -108,7 +108,7 @@ public class FlowProcessNodeService {
      * 操作者缓存键：同一人员的不同身份必须区分缓存，避免身份串味（issue #288）
      */
     private static String recordOperatorKey(long operatorId, String identity) {
-        return operatorId + "\u0001" + OperatorIdentity.normalize(identity);
+        return operatorId + "\u0001" + OperatorIdentity.of(identity).value();
     }
 
     private IFlowOperator loadRecordOperator(long operatorId, String identity) {
@@ -168,7 +168,7 @@ public class FlowProcessNodeService {
             return;
         }
         operatorIdsByIdentity
-                .computeIfAbsent(OperatorIdentity.normalize(identity), key -> new LinkedHashSet<>())
+                .computeIfAbsent(OperatorIdentity.of(identity).value(), key -> new LinkedHashSet<>())
                 .add(operatorId);
     }
 

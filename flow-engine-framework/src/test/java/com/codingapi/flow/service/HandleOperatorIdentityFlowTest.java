@@ -17,7 +17,7 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -62,7 +62,7 @@ class HandleOperatorIdentityFlowTest {
     @BeforeEach
     void setUp() {
         // issue #297：USER_ONLY 下同一人换身份可以办理自己的待办，与 issue #306 的复现场景一致
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         factory = new MyFlowServiceFactory();
         factory.userGateway.save(new User(INITIATOR, "initiator"));
         factory.userGateway.save(new User(APPROVER, "approver"));
@@ -71,7 +71,7 @@ class HandleOperatorIdentityFlowTest {
 
     @AfterEach
     void tearDown() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     /**
@@ -89,14 +89,14 @@ class HandleOperatorIdentityFlowTest {
         submit(workflow, startRecordId, DEPARTMENT_1);
 
         FlowRecord approvalRecord = todoRecordOf(APPROVER);
-        assertEquals(OperatorIdentity.DEFAULT, approvalRecord.getCurrentOperatorIdentity(),
+        assertEquals(OperatorIdentity.DEFAULT.value(), approvalRecord.getCurrentOperatorIdentity(),
                 "固定审批人脚本只返回 id，归属身份应为默认身份");
 
         pass(workflow, approvalRecord.getId(), APPROVER, DEPARTMENT_2);
 
         FlowRecord done = factory.flowRecordRepository.get(approvalRecord.getId());
         assertTrue(done.isDone(), "记录应已办结");
-        assertEquals(OperatorIdentity.DEFAULT, done.getCurrentOperatorIdentity(),
+        assertEquals(OperatorIdentity.DEFAULT.value(), done.getCurrentOperatorIdentity(),
                 "归属身份不能被办理行为改写");
         assertEquals(APPROVER, done.getHandleOperatorId(), "办理人应留痕");
         assertEquals("approver", done.getHandleOperatorName(), "办理人名称应留痕");
@@ -146,7 +146,7 @@ class HandleOperatorIdentityFlowTest {
         FlowRecord saved = factory.flowRecordRepository.get(approvalRecord.getId());
         assertTrue(saved.isTodo(), "暂存后记录仍为待办");
         assertEquals(0L, saved.getHandleOperatorId(), "暂存不应写办理人 id");
-        assertEquals(OperatorIdentity.DEFAULT, saved.getHandleOperatorIdentity(), "暂存不应写办理人身份");
+        assertEquals(OperatorIdentity.DEFAULT.value(), saved.getHandleOperatorIdentity(), "暂存不应写办理人身份");
     }
 
     // ==================== 流程构建 ====================

@@ -17,7 +17,7 @@ import com.codingapi.flow.node.nodes.ApprovalNode;
 import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -56,7 +56,7 @@ class OperatorIdentityUserOnlyPermissionTest {
 
     @BeforeEach
     void setUp() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
 
         User user1 = User.withIdentity(1, "user1", "department1");
         User boss = new User(2, "boss");
@@ -108,7 +108,7 @@ class OperatorIdentityUserOnlyPermissionTest {
 
     @AfterEach
     void tearDown() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     private Map<String, Object> formData() {

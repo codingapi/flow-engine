@@ -6,7 +6,7 @@ import com.codingapi.flow.event.SpringFlowEventPublisher;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.properties.FlowProperties;
 import com.codingapi.flow.register.NodeViewJavaScriptCacheContextRegister;
-import com.codingapi.flow.register.OperatorIdentityPolicyRegister;
+import com.codingapi.flow.register.OperatorIdentityConfigurer;
 import com.codingapi.flow.register.RepositoryHolderContextRegister;
 import com.codingapi.flow.register.FlowScriptContextRegister;
 import com.codingapi.flow.register.GatewayContextRegister;
@@ -31,8 +31,8 @@ public class AutoConfiguration {
      * 身份匹配策略：启动时把 {@code codingapi.flow.identity.match-mode} 写入 framework（issue #297）。
      */
     @Bean
-    public OperatorIdentityPolicyRegister operatorIdentityPolicyRegister(FlowProperties flowProperties) {
-        return new OperatorIdentityPolicyRegister(flowProperties);
+    public OperatorIdentityConfigurer operatorIdentityConfigurer(FlowProperties flowProperties) {
+        return new OperatorIdentityConfigurer(flowProperties);
     }
     @Bean
     public NodeViewJavaScriptCacheContextRegister nodeViewJavaScriptCacheContextRegister(NodeViewJavaScriptRepository nodeViewJavaScriptRepository){

@@ -60,7 +60,7 @@ public class FlowOperatorAssignmentRepositoryImpl implements FlowOperatorAssignm
     }
 
     private static String toJson(List<OperatorKey> operators) {
-        boolean hasIdentity = operators.stream().anyMatch(operator -> !OperatorIdentity.isDefault(operator.identity()));
+        boolean hasIdentity = operators.stream().anyMatch(operator -> !OperatorIdentity.of(operator.identity()).isDefault());
         if (!hasIdentity) {
             // 默认身份保持历史格式，避免存量读取方（按 id 数组解析）失效
             return JSON.toJSONString(operators.stream().map(OperatorKey::operatorId).toList());

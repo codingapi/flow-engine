@@ -12,7 +12,7 @@ import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.pojo.request.FlowSubProcessResetRequest;
@@ -74,11 +74,8 @@ public class FlowSubProcessResetService {
         if (!currentRecord.isTodo()) {
             throw FlowStateException.recordAlreadyDone();
         }
-        // issue #297：身份是否参与判定由 OperatorIdentityPolicy 统一控制
-        if (!OperatorIdentityPolicy.matches(request.getOperatorId(), request.getOperatorIdentity(),
-                currentRecord.getCurrentOperatorId(), currentRecord.getCurrentOperatorIdentity())) {
-            throw FlowStateException.operatorNotMatch();
-        }
+        // issue #297：身份是否参与判定由 OperatorIdentityContext 统一控制
+        currentRecord.verifyOperator(OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
 
         WorkflowRuntime workflowRuntime = workflowService.getWorkflowRuntime(currentRecord.getWorkRuntimeId());
         if (workflowRuntime == null) {

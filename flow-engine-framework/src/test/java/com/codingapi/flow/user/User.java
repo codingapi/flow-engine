@@ -50,7 +50,7 @@ public class User implements IFlowOperator {
      * 返回同一用户以指定身份参与的副本（保留管理员、转交人等属性）
      */
     public User asIdentity(String identity) {
-        return new User(userId, name, manager, forwardOperator, OperatorIdentity.normalize(identity));
+        return new User(userId, name, manager, forwardOperator, OperatorIdentity.of(identity).value());
     }
 
     @Override

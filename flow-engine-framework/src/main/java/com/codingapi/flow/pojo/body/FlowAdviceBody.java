@@ -89,7 +89,7 @@ public class FlowAdviceBody {
         this.actionId = flowSession.getCurrentAction().id();
         this.advice = flowSession.getAdvice().getAdvice();
         this.operatorId = flowSession.getCurrentOperator().getUserId();
-        this.operatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator());
+        this.operatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator()).value();
         this.signKey = flowSession.getAdvice().getSignKey();
         this.backNodeId = flowSession.getAdvice().getBackNode() != null ? flowSession.getAdvice().getBackNode().getId() : null;
         this.manualNodeId = flowSession.getAdvice().getManualNode() != null ? flowSession.getAdvice().getManualNode().getId() : null;

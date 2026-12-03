@@ -80,7 +80,7 @@ class FlowRecordQueryMockIdentityTest {
         todoRepository.save(todo(3, OPERATOR_ID, "department1"));
 
         Page<FlowRecordContent> byNull = queryService.findTodoRecordPage(OPERATOR_ID, null, PAGE);
-        Page<FlowRecordContent> byEmpty = queryService.findTodoRecordPage(OPERATOR_ID, OperatorIdentity.DEFAULT, PAGE);
+        Page<FlowRecordContent> byEmpty = queryService.findTodoRecordPage(OPERATOR_ID, OperatorIdentity.DEFAULT.value(), PAGE);
 
         assertEquals(2, byNull.getTotalElements());
         assertEquals(2, byEmpty.getTotalElements());
