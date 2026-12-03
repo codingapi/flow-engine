@@ -74,12 +74,15 @@ public class ScriptDefaultConstants {
 
     /**
      * 默认人员加载脚本
+     *
+     * <p>返回 {@code OperatorKey}（人员id + 身份），创建者以「发起时的身份」参与流程，
+     * 不会退化为默认身份（issue #303）。
      */
     public static final String SCRIPT_DEFAULT_OPERATOR_LOAD = """
             // @SCRIPT_TITLE 流程创建者
             // @SCRIPT_META {"type":"creator"}
             def run(request){
-                return [request.getCreatedOperatorId()]
+                return [request.getCreatedOperatorKey()]
             }
             """;
 
