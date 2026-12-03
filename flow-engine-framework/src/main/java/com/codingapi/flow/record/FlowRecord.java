@@ -1,6 +1,7 @@
 package com.codingapi.flow.record;
 
 import com.codingapi.flow.action.IFlowAction;
+import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
@@ -11,7 +12,7 @@ import com.codingapi.flow.node.nodes.NotifyNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
@@ -332,7 +333,7 @@ public class FlowRecord {
      * </ul>
      * 相同依据字段 + {@link FlowRecord#workRuntimeId} + {@link FlowRecord#nodeId} 的数据合并到一条记录上。
      *
-     * <p>合并键是否包含身份由 {@link OperatorIdentityPolicy} 的匹配模式决定（issue #295）：
+     * <p>合并键是否包含身份由 {@link OperatorIdentityContext} 的匹配模式决定（issue #295）：
      * <ul>
      *     <li>{@link OperatorIdentityMatchMode#USER_ONLY}（starter 默认）— 身份不参与合并，
      *     同一人的两个身份在同一节点视为**一个参与人**，只保留一条待办。这也是「身份不是权限、
@@ -356,7 +357,7 @@ public class FlowRecord {
             case SUBMITTER -> OperatorKey.of(submitOperatorId, submitOperatorIdentity);
             default -> OperatorKey.of(currentOperatorId, currentOperatorIdentity);
         };
-        return TodoMergeKey.of(mergeOperator, workRuntimeId, nodeId, OperatorIdentityPolicy.matchMode()).value();
+        return TodoMergeKey.of(mergeOperator, workRuntimeId, nodeId, OperatorIdentityContext.getInstance().matchMode()).value();
     }
 
 
@@ -563,6 +564,33 @@ public class FlowRecord {
     }
 
     /**
+     * 记录上「当前办理人」的参与人标识。
+     *
+     * <p>参与人由 {@code (人员id, 身份)} 共同标识（issue #288），凡是拿记录上的人做判断的地方，
+     * 都应先取得该标识，而不是把两个字段拆开传。
+     *
+     * @return 当前办理人标识
+     */
+    public OperatorKey currentOperatorKey() {
+        return OperatorKey.of(currentOperatorId, currentOperatorIdentity);
+    }
+
+    /**
+     * 校验该记录只能由给定参与人操作，否则抛出 {@code operatorNotMatch}。
+     *
+     * <p>撤回 / 催办 / 删除 / 子流程重置四个入口共用这一条领域规则（issue #297）：
+     * 身份是否参与判定由 {@link OperatorIdentityContext} 统一控制，
+     * 各服务不再各自比较 {@code operatorId + identity}。
+     *
+     * @param operator 请求发起人标识
+     */
+    public void verifyOperator(OperatorKey operator) {
+        if (!OperatorIdentityContext.getInstance().matches(operator, currentOperatorKey())) {
+            throw FlowStateException.operatorNotMatch();
+        }
+    }
+
+    /**
      * 是否异常
      */
     public boolean isError(){
@@ -635,7 +663,9 @@ public class FlowRecord {
         // 设置流程干预人信息，流程干预只能由流程管理员才能操作。
         // 是否属于「他人代办」由身份匹配策略决定（issue #297）：USER_ONLY 下同一人换身份办理不算干预，
         // STRICT 下仍按 (userId, identity) 判定（issue #288）。
-        if (!OperatorIdentityPolicy.matches(flowSession.getCurrentOperator(), this.currentOperatorId, this.currentOperatorIdentity)) {
+        OperatorKey currentOperator = flowSession.getCurrentOperator() == null
+                ? null : OperatorKey.of(flowSession.getCurrentOperator());
+        if (!OperatorIdentityContext.getInstance().matches(currentOperator, currentOperatorKey())) {
             this.interferedOperatorId = flowSession.getCurrentOperator().getUserId();
             this.interferedOperatorName = flowSession.getCurrentOperator().getName();
             this.interferedOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator());

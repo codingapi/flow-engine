@@ -11,7 +11,7 @@ import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.node.IFlowNode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowRevokeRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.service.FlowRecordService;
@@ -70,10 +70,7 @@ public class FlowRevokeService {
         }
         long currentOperatorId = currentRecord.getCurrentOperatorId();
         // 是否要求身份一致由身份匹配策略决定（issue #297）：USER_ONLY 下同一人换身份仍可撤回自己的办理
-        if (!OperatorIdentityPolicy.matches(request.getOperatorId(), request.getOperatorIdentity(),
-                currentOperatorId, currentRecord.getCurrentOperatorIdentity())) {
-            throw FlowStateException.operatorNotMatch();
-        }
+        currentRecord.verifyOperator(OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         WorkflowRuntime workflowRuntime = workflowService.getWorkflowRuntime(currentRecord.getWorkRuntimeId());
         if (workflowRuntime == null) {
             throw FlowNotFoundException.workflow(currentRecord.getWorkRuntimeId() + " not found");

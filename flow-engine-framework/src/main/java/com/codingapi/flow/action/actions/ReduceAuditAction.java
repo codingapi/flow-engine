@@ -14,7 +14,8 @@ import com.codingapi.flow.node.BaseAuditNode;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.OperatorLoadScript;
 import com.codingapi.flow.session.FlowSession;
@@ -174,16 +175,16 @@ public class ReduceAuditAction extends BaseAction {
             long targetOperatorId = target.getUserId();
             String targetOperatorIdentity = OperatorIdentity.of(target);
             // 自己不能被自己减签：按身份匹配策略判断（USER_ONLY 下同人换身份仍视为自己）
-            if (OperatorIdentityPolicy.matches(target, currentRecord.getCurrentOperatorId(),
-                    currentRecord.getCurrentOperatorIdentity())) {
+            if (OperatorIdentityContext.getInstance()
+                    .matches(OperatorKey.of(target), currentRecord.currentOperatorKey())) {
                 throw FlowExecutionException.reduceAuditOwnRecord();
             }
             // 减签的生效范围同样由策略决定：STRICT 下按「人 + 身份」，USER_ONLY 下按「人」
             List<FlowRecord> matchedRecords = currentNodeRecords.stream()
                     .filter(FlowRecord::isPendingApproval)
-                    .filter(record -> OperatorIdentityPolicy.matches(
-                            targetOperatorId, targetOperatorIdentity,
-                            record.getCurrentOperatorId(), record.getCurrentOperatorIdentity()))
+                    .filter(record -> OperatorIdentityContext.getInstance()
+                            .matches(OperatorKey.of(targetOperatorId, targetOperatorIdentity),
+                                    record.currentOperatorKey()))
                     .toList();
             if (matchedRecords.isEmpty()) {
                 throw FlowExecutionException.reduceAuditTargetNotFound(targetOperatorId);

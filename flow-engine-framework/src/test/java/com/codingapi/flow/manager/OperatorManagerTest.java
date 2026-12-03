@@ -1,7 +1,7 @@
 package com.codingapi.flow.manager;
 
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.user.User;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class OperatorManagerTest {
 
     @AfterEach
     void tearDown() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     @Test
@@ -46,7 +46,7 @@ class OperatorManagerTest {
 
     @Test
     void should_not_widen_config_matching_in_user_only_mode() {
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         OperatorManager manager = new OperatorManager(List.of(User.withIdentity(1, "user1", "department1")));
 
         assertTrue(manager.match(User.withIdentity(1, "user1", "department1")));

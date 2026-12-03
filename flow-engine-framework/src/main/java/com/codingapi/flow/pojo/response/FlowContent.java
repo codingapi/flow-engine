@@ -8,7 +8,7 @@ import com.codingapi.flow.manager.ActionManager;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
@@ -335,15 +335,14 @@ public class FlowContent {
                 continue;
             }
             // 排除当前操作人时按身份匹配策略判断（issue #297）：USER_ONLY 下同一人换身份仍视为本人
-            if (OperatorIdentityPolicy.matches(currentRecord.getCurrentOperatorId(),
-                    currentRecord.getCurrentOperatorIdentity(),
-                    record.getCurrentOperatorId(), record.getCurrentOperatorIdentity())) {
+            if (OperatorIdentityContext.getInstance()
+                    .matches(currentRecord.currentOperatorKey(), record.currentOperatorKey())) {
                 continue;
             }
             // 去重键就是参与人键：USER_ONLY 下同一个人只展示一次，STRICT 下按 (人员id, 身份) 区分。
             // 键格式由 OperatorKey 唯一定义，这里不再判断模式后自行拼接。
-            String operatorKey = OperatorKey.of(record.getCurrentOperatorId(),
-                    record.getCurrentOperatorIdentity()).key(OperatorIdentityPolicy.matchMode());
+            String operatorKey = record.currentOperatorKey()
+                    .key(OperatorIdentityContext.getInstance().matchMode());
             operators.putIfAbsent(operatorKey,
                     new FlowOperator(record.getCurrentOperatorId(), record.getCurrentOperatorName(),
                             record.getCurrentOperatorIdentity()));

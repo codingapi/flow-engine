@@ -17,7 +17,7 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -62,7 +62,7 @@ class HandleOperatorIdentityFlowTest {
     @BeforeEach
     void setUp() {
         // issue #297：USER_ONLY 下同一人换身份可以办理自己的待办，与 issue #306 的复现场景一致
-        OperatorIdentityPolicy.setMatchMode(OperatorIdentityMatchMode.USER_ONLY);
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.USER_ONLY);
         factory = new MyFlowServiceFactory();
         factory.userGateway.save(new User(INITIATOR, "initiator"));
         factory.userGateway.save(new User(APPROVER, "approver"));
@@ -71,7 +71,7 @@ class HandleOperatorIdentityFlowTest {
 
     @AfterEach
     void tearDown() {
-        OperatorIdentityPolicy.reset();
+        OperatorIdentityContext.getInstance().use(OperatorIdentityMatchMode.STRICT);
     }
 
     /**

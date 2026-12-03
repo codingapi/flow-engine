@@ -12,7 +12,8 @@ import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorIdentityContext;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.OperatorLoadScript;
 import com.codingapi.flow.session.FlowSession;
@@ -145,7 +146,7 @@ public class AddAuditAction extends BaseAction {
      * <p>待办队列指当前节点实例中尚未办理的审批记录：包括顺序审批里尚未激活的隐藏记录
      * （它们后续会按序号激活为待办），但不包括已办、已撤销以及已结束流程的记录。
      *
-     * <p>「是否已存在」统一由 {@link OperatorIdentityPolicy} 判定（issue #295）：
+     * <p>「是否已存在」统一由 {@link OperatorIdentityContext} 判定（issue #295）：
      * 严格模式下同一人的另一身份是独立参与人，可以加签；仅按人员模式下同一个人已经待办，
      * 再加签只会给自己多生成一条重复待办，因此拒绝。
      *
@@ -162,8 +163,8 @@ public class AddAuditAction extends BaseAction {
         }
         for (IFlowOperator auditOperator : auditOperators) {
             boolean alreadyPending = pendingRecords.stream().anyMatch(record ->
-                    OperatorIdentityPolicy.matches(auditOperator,
-                            record.getCurrentOperatorId(), record.getCurrentOperatorIdentity()));
+                    OperatorIdentityContext.getInstance()
+                            .matches(OperatorKey.of(auditOperator), record.currentOperatorKey()));
             if (alreadyPending) {
                 throw FlowExecutionException.addAuditOperatorAlreadyInTodo(auditOperator.getUserId());
             }
