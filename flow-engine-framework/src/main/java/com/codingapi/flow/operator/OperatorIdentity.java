@@ -36,7 +36,43 @@ public final class OperatorIdentity {
      */
     public static final String KEY_SEPARATOR = "#";
 
+    /**
+     * 当前身份的请求头名称（issue #301）。
+     *
+     * <p>身份是请求上下文，不应放在 query 中：引擎的查询接口用 {@code SearchRequest} 接收请求，
+     * 会把所有 query 参数当作实体过滤字段解析，多一个 {@code operatorIdentity} 就会抛
+     * {@code Field operatorIdentity not found in class hierarchy}。
+     *
+     * <p>为兼容旧前端与 curl 直连，服务端仍保留 query 读取，但请求头优先。
+     */
+    public static final String HEADER_OPERATOR_IDENTITY = "X-Operator-Identity";
+
+    /**
+     * 查询身份范围的请求头名称，取值 {@code ALL} / {@code LOCKED}（issue #301）
+     */
+    public static final String HEADER_IDENTITY_SCOPE = "X-Identity-Scope";
+
+    /**
+     * 是否锁定身份查询的请求头名称，取值 {@code true} / {@code false}（issue #301）
+     */
+    public static final String HEADER_LOCK_IDENTITY = "X-Lock-Identity";
+
     private OperatorIdentity() {
+    }
+
+    /**
+     * 选取身份原始值：请求头优先，其次请求参数（issue #301）。
+     *
+     * @param headerValue      请求头中的原始值，未携带时为 {@code null}
+     * @param parameterValue   请求参数中的原始值
+     * @param parameterPresent 请求参数是否显式出现（区分「未传」与「传了空串」）
+     * @return 原始值；两者都未携带时返回 {@code null}
+     */
+    public static String pick(String headerValue, String parameterValue, boolean parameterPresent) {
+        if (headerValue != null) {
+            return headerValue;
+        }
+        return parameterPresent ? parameterValue : null;
     }
 
     /**

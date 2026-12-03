@@ -55,10 +55,13 @@ public class FlowRecordQueryController {
     }
 
     /**
-     * 当前操作人身份标识（issue #288 / #297）。
+     * 当前操作人身份标识（issue #288 / #297 / #301）。
      *
-     * <p>优先取请求参数 {@code operatorIdentity}（宿主声明「我以哪个身份操作/查看」），
-     * 其次取当前登录操作者自身的身份，都为空时表示默认身份。
+     * <p>优先取请求头 {@code X-Operator-Identity}，其次取请求参数 {@code operatorIdentity}
+     * （兼容旧前端与 curl 直连），最后取当前登录操作者自身的身份，都为空时表示默认身份。
+     *
+     * <p>以请求头优先的原因：本控制器的列表接口用 {@code SearchRequest} 接收请求，会把 query
+     * 参数当作实体过滤字段解析，身份放在 query 会让待办/已办/抄送/列表接口直接 500（issue #301）。
      *
      * <p>该值只作为身份上下文使用：它不会隐式改变查询范围——查询是否按身份过滤由
      * {@code identityScope} 显式控制，因此宿主始终携带它也不会导致待办「消失」。
@@ -66,9 +69,13 @@ public class FlowRecordQueryController {
     private String loadCurrentOperatorIdentity(){
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
-        if(request.getParameterMap().containsKey("operatorIdentity")) {
+        String raw = OperatorIdentity.pick(
+                request.getHeader(OperatorIdentity.HEADER_OPERATOR_IDENTITY),
+                request.getParameter("operatorIdentity"),
+                request.getParameterMap().containsKey("operatorIdentity"));
+        if(raw != null) {
             // 入口即校验，与命令侧口径一致（issue #288 评审修复）
-            return OperatorIdentity.validate(request.getParameter("operatorIdentity"));
+            return OperatorIdentity.validate(raw);
         }
         // 覆盖了 operatorId（联调、无登录态场景）时不再继承登录用户的身份，避免人员与身份错配
         if(StringUtils.hasText(request.getParameter("operatorId"))) {
@@ -95,13 +102,23 @@ public class FlowRecordQueryController {
      *
      * <p>注意：{@code operatorIdentity} 只表示「本次操作/查看的身份上下文」，
      * 不再隐式决定查询范围。宿主仍然可以一直携带它，不会影响返回结果。
+     *
+     * <p>参数优先取请求头（{@code X-Identity-Scope} / {@code X-Lock-Identity}），
+     * 避免被 {@code SearchRequest} 当成实体字段解析（issue #301）。
      */
     private boolean isIdentityLocked() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
-        String scope = request.getParameter(IDENTITY_SCOPE_PARAM);
+        String scope = OperatorIdentity.pick(
+                request.getHeader(OperatorIdentity.HEADER_IDENTITY_SCOPE),
+                request.getParameter(IDENTITY_SCOPE_PARAM),
+                request.getParameterMap().containsKey(IDENTITY_SCOPE_PARAM));
         if (!StringUtils.hasText(scope)) {
-            return "true".equalsIgnoreCase(request.getParameter(LOCK_IDENTITY_PARAM));
+            String locked = OperatorIdentity.pick(
+                    request.getHeader(OperatorIdentity.HEADER_LOCK_IDENTITY),
+                    request.getParameter(LOCK_IDENTITY_PARAM),
+                    request.getParameterMap().containsKey(LOCK_IDENTITY_PARAM));
+            return "true".equalsIgnoreCase(locked);
         }
         String normalized = scope.trim().toUpperCase();
         if (IDENTITY_SCOPE_ALL.equals(normalized)) {
