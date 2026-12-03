@@ -183,7 +183,7 @@ P5 移到 `flow-engine-starter-api` 的 `com.codingapi.flow.api.OperatorIdentity
 
 ### 验收
 
-- `./mvnw test` 全绿：framework 554 / 全仓 6 个模块通过
+- `./mvnw test` 全绿：framework 545、infra 8、api 7、starter 10、example 7，合计 577
 - 现有身份相关测试的断言未因行为变化而修改；仅因 API 形态变化改了调用形式
 - 新增测试：`OperatorKeyTest`、`OperatorManagerTest`、`TodoMergeKeyTest`、`OperatorIdentityContextTest`、`OperatorScriptElementTest`、`OperatorSelectionsTest`、`OperatorIdentityWarnLogTest`
 
