@@ -249,8 +249,10 @@ def run(request) {
 
 | 表 | 新增列 |
 |----|--------|
-| `t_flow_record` | `create_operator_identity`、`submit_operator_identity`、`current_operator_identity`、`forward_operator_identity`、`interfered_operator_identity` |
+| `t_flow_record` | `create_operator_identity`、`submit_operator_identity`、`current_operator_identity`、`forward_operator_identity`、`interfered_operator_identity`、`handle_operator_identity` |
 | `t_flow_todo_record` | `create_operator_identity`、`submit_operator_identity`、`current_operator_identity` |
+
+「办理人」另有两列非身份字段（issue #306）：`handle_operator_id`、`handle_operator_name`，与 `handle_operator_identity` 一起记录**谁以什么身份办理了这条记录**。待办表不加这三列——待办尚未办理，没有办理人语义。
 
 只存身份标识本身，**不落库任何附加属性**（避免为 5 组操作者各加一个 JSON 快照列，也避免身份名称被冻结在历史数据里）。展示名称仍取操作者姓名；需要展示身份名称时由宿主按 `identity` 自行映射。
 
@@ -311,7 +313,23 @@ def run(request) {
 
 `OperatorManager`、操作者线程缓存、网关缓存的 `(userId, identity)` 键仍保持严格匹配——它们解决的是「取到哪一个带身份的操作者实例」，不是权限问题。
 
-留痕口径：被办理记录保留其归属身份（`currentOperatorIdentity`，由取人脚本决定），本次操作携带的身份写入下游新生成记录的 `submitOperatorIdentity`；`USER_ONLY` 下同人换身份不算「被干预」，因此不会写 `interferedOperator*`。
+留痕口径（`USER_ONLY` 下同人换身份不算「被干预」，因此不会写 `interferedOperator*`）：
+
+| 字段 | 语义 | 写入时机 |
+|------|------|----------|
+| `currentOperatorId/Name/Identity` | 这条待办的**归属**人（由取人脚本决定） | 记录生成时；办结后**不变** |
+| `submitOperatorId/Name/Identity` | **创建这条记录时**的上游提交人 | 记录生成时 |
+| `handleOperatorId/Name/Identity` | **本次办理人**——谁、以什么身份办的 | 办结动作（通过 / 拒绝 / 退回 / 转办 / 委派）；暂存与抄送刷新不写 |
+
+因此「办结」不会改写归属身份，只额外留下办理人三元组。
+
+> **issue #306 之前的行为**：办理动作不写任何身份字段，最后一步办理人身份**无处落地**——没有下游记录可以承载
+> `submitOperator*`，于是「张三以 `department2` 审批通过」在库里只能看到 `department1`（待办归属）或默认身份。
+> 中间节点只能跳一条到下游记录的 `submitOperatorIdentity` 间接推断，且要求下游是同一个人。
+> 升级后请以 `handleOperator*` 作为「已办是谁办的」的唯一口径。
+
+`FlowRecord#markHandleOperator(IFlowOperator)` 由办结动作显式调用，**不在 `update()` 内隐式写入**：`update()` 同时服务于
+暂存（`SaveAction`，`pass=false`）与抄送刷新（`notifyRecord`），隐式写入会把暂存人、抄送接收人误记成办理人。
 
 ### 4.5 身份写入约束
 
@@ -353,6 +371,7 @@ codingapi.flow.identity.match-mode=USER_ONLY
 | 身份长度 | ≤ 64 字符（复合 key 用 `:` 拼接），入口与落库双处校验 |
 | 待办索引 | 实体未声明 `@Index`，大表请按 DDL 脚本手工加索引 |
 | 默认取人脚本 | issue #303 起新建节点的默认脚本返回 `OperatorKey`（创建者以发起身份参与）；存量流程定义中的旧脚本不受影响，不迁移 |
+| 办理人留痕 | issue #306 起 `handle_operator_*` 记录办理人与办理身份；存量记录为空，前端回退到 `current_operator_identity` 展示，行为与升级前一致；如需回填，按 `finish_time` 与下游 `submit_operator_*` 推断，引擎不做自动迁移 |
 | 不做的事 | 引擎不建组织模型、不做身份授权校验（「user1 能否以 department1 身份操作」由业务侧保证）、不冻结身份名称 |
 
 > 身份是一个**不透明字符串**，不要尝试在引擎里比较它的业务含义；需要「部门名称」等展示信息，由宿主维护 `identity → 名称` 的映射自行渲染（框架不提供附加属性字段）。

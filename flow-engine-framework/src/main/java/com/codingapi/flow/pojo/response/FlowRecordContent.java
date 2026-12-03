@@ -101,6 +101,21 @@ public class FlowRecordContent {
     private String createOperatorIdentity;
 
     /**
+     * 办理人Id（issue #306），记录办结时的实际办理人
+     */
+    private Long handleOperatorId;
+
+    /**
+     * 办理人名称（issue #306）
+     */
+    private String handleOperatorName;
+
+    /**
+     * 办理人身份标识（issue #306），空串表示默认身份
+     */
+    private String handleOperatorIdentity;
+
+    /**
      * 合并记录id,当存在合并记录数据时待办记录数量不会增加，内容会更新至最新的待办数据信息。
      * {@link FlowRecord#getTodoKey()}
      */
@@ -161,6 +176,9 @@ public class FlowRecordContent {
         content.setCreateOperatorId(record.getCreateOperatorId());
         content.setCreateOperatorName(record.getCreateOperatorName());
         content.setCreateOperatorIdentity(OperatorIdentity.normalize(record.getCreateOperatorIdentity()));
+        content.setHandleOperatorId(record.getHandleOperatorId());
+        content.setHandleOperatorName(record.getHandleOperatorName());
+        content.setHandleOperatorIdentity(OperatorIdentity.normalize(record.getHandleOperatorIdentity()));
         content.setMergeable(record.isMergeable());
         content.setRecordId(record.getId());
         content.setTimeoutTime(record.getTimeoutTime());

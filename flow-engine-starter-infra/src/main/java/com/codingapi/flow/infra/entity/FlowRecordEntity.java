@@ -240,6 +240,22 @@ public class FlowRecordEntity {
     private String interferedOperatorIdentity;
 
     /**
+     * 办理人Id（issue #306），记录办结时的实际办理人，暂存与抄送不写入
+     */
+    private Long handleOperatorId;
+
+    /**
+     * 办理人名称（issue #306）
+     */
+    private String handleOperatorName;
+
+    /**
+     * 办理人身份标识（issue #306），空值等价默认身份
+     */
+    @Column(length = OperatorIdentity.MAX_LENGTH)
+    private String handleOperatorIdentity;
+
+    /**
      * 委托记录id
      */
     private Long delegateId;

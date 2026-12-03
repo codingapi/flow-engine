@@ -68,7 +68,11 @@ public class FlowRecordConvertor {
                 OperatorIdentity.normalize(entity.getSubmitOperatorIdentity()),
                 OperatorIdentity.normalize(entity.getCurrentOperatorIdentity()),
                 OperatorIdentity.normalize(entity.getForwardOperatorIdentity()),
-                OperatorIdentity.normalize(entity.getInterferedOperatorIdentity()));
+                OperatorIdentity.normalize(entity.getInterferedOperatorIdentity()),
+                // issue #306：办理人（历史数据为空）
+                entity.getHandleOperatorId() == null ? 0L : entity.getHandleOperatorId(),
+                entity.getHandleOperatorName(),
+                OperatorIdentity.normalize(entity.getHandleOperatorIdentity()));
     }
 
     public static FlowRecordEntity convert(FlowRecord record) {
@@ -133,6 +137,9 @@ public class FlowRecordConvertor {
         entity.setCurrentOperatorIdentity(OperatorIdentity.validate(record.getCurrentOperatorIdentity()));
         entity.setForwardOperatorIdentity(OperatorIdentity.validate(record.getForwardOperatorIdentity()));
         entity.setInterferedOperatorIdentity(OperatorIdentity.validate(record.getInterferedOperatorIdentity()));
+        entity.setHandleOperatorId(record.getHandleOperatorId());
+        entity.setHandleOperatorName(record.getHandleOperatorName());
+        entity.setHandleOperatorIdentity(OperatorIdentity.validate(record.getHandleOperatorIdentity()));
         return entity;
     }
 

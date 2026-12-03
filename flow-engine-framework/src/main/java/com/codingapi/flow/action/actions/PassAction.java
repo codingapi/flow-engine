@@ -141,6 +141,7 @@ public class PassAction extends BaseAction {
 
         boolean isFinish = currentNode.isFinish(flowSession);
         currentRecord.update(flowSession, true);
+        currentRecord.markHandleOperator(flowSession.getCurrentOperator());
         // 添加流程结束事件
         flowEvents.add(new FlowRecordDoneEvent(currentRecord, flowSession.isMock()));
         recordList.add(currentRecord);
