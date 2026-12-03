@@ -44,6 +44,18 @@ operatorIdentity → 存在 → 校验后作为当前身份（空串 = 默认身
 | POST | `/api/cmd/record/revoke` | `IdRequest` | `Response` | 撤销 |
 | POST | `/api/cmd/record/delete` | `IdRequest` | `Response` | 删除（仅未流转实例，开始节点） |
 
+### 2.1 异常触发（`errorTrigger`）的三种语义
+
+`ErrorThrow` 按脚本返回值分流，历史写法保持兼容：
+
+| 脚本返回 | 类型 | 提交时行为 |
+|---|---|---|
+| `'节点id'` 或 `[type:'node', node:'节点id']` | NODE | 跳转到指定节点 |
+| `[1,2]` / `1` 或 `[type:'operators', operators:[1,2]]` | OPERATORS | 使用指定人员兜底 |
+| `[type:'prompt', message:'...']` | PROMPT | 阻断本次操作，抛 `validation.node.operatorEmpty` 并回滚 |
+
+默认脚本已改为 PROMPT（`ScriptDefaultConstants.SCRIPT_DEFAULT_ERROR_TRIGGER`），文案可由业务方实现 `IScriptRegistry#getErrorTriggerScript` 并调用 `ScriptRegistryContext#setRegistry` 覆盖。
+
 ## 3. 流程设计（`/api/cmd/workflow`）
 
 `flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/WorkflowController.java`

@@ -234,6 +234,11 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
             if(errorThrow==null){
                 throw FlowValidationException.nodeRequired("errorTrigger");
             }
+            // 异常提示（issue #296）：阻断本次操作并把提示信息交给调用方，避免默认「回退至开始节点」
+            // 造成发起人误以为流程已正常流转
+            if(errorThrow.isPrompt()){
+                throw FlowValidationException.nextNodeOperatorEmpty(this.getId(), this.getName(), errorThrow.getMessage());
+            }
             if(errorThrow.isNode()){
                 IFlowNode errorNode = errorThrow.getNode();
                 // 抄送/子流程节点不产生有效记录，跳转会静默停滞
@@ -251,6 +256,10 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
                 }
                 return errorNode.generateCurrentRecords(errorSession);
             }else {
+                // 指定人员兜底：结果为空视为配置无效，否则会生成空记录让流程静默停滞
+                if (!errorThrow.hasOperators()) {
+                    throw FlowValidationException.nodeRequired("errorTrigger");
+                }
                 operatorManager = new OperatorManager(errorThrow.getOperators());
             }
         }
