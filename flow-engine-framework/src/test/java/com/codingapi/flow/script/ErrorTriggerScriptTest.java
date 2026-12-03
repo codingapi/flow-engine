@@ -224,4 +224,73 @@ class ErrorTriggerScriptTest {
         assertTrue(errorThrow.isPrompt());
         assertEquals("业务方自定义提示：请联系流程管理员", errorThrow.getMessage());
     }
+
+    /**
+     * 新写法：operators 返回 OperatorKey 列表，身份随记录落库（issue #303）
+     */
+    @Test
+    void should_apply_identity_when_operators_returned_as_operator_keys() {
+        FlowSession identitySession = sessionWithIdentity("department1");
+        String script = """
+                def run(request){
+                    return [request.getCreatedOperatorKey()];
+                }
+                """;
+        ErrorTriggerScript errorTriggerScript = new ErrorTriggerScript(
+                FlowGroovyScriptFactory.createErrorTriggerScript(script).getKey());
+
+        ErrorThrow errorThrow = errorTriggerScript.execute(identitySession);
+
+        assertFalse(errorThrow.isNode());
+        assertFalse(errorThrow.isPrompt());
+        assertEquals(1, errorThrow.getOperators().size());
+        assertEquals(1, errorThrow.getOperators().get(0).getUserId());
+        assertEquals("department1", errorThrow.getOperators().get(0).getIdentity());
+    }
+
+    /**
+     * 新写法：operators 直接返回带身份的操作者对象（issue #303）
+     */
+    @Test
+    void should_apply_identity_when_operators_returned_as_operator_objects() {
+        FlowSession identitySession = sessionWithIdentity("department1");
+        String script = """
+                def run(request){
+                    return [$bind.getOperatorByIdentity(1, 'department2')];
+                }
+                """;
+        ErrorTriggerScript errorTriggerScript = new ErrorTriggerScript(
+                FlowGroovyScriptFactory.createErrorTriggerScript(script).getKey());
+
+        ErrorThrow errorThrow = errorTriggerScript.execute(identitySession);
+
+        assertEquals(1, errorThrow.getOperators().size());
+        assertEquals("department2", errorThrow.getOperators().get(0).getIdentity());
+    }
+
+    /**
+     * 新写法：operators 返回单个 OperatorKey（非列表），按单元素处理（issue #303）
+     */
+    @Test
+    void should_apply_identity_when_single_operator_key_returned() {
+        FlowSession identitySession = sessionWithIdentity("department1");
+        String script = """
+                def run(request){
+                    return $bind.getOperatorKey(1, 'department2');
+                }
+                """;
+        ErrorTriggerScript errorTriggerScript = new ErrorTriggerScript(
+                FlowGroovyScriptFactory.createErrorTriggerScript(script).getKey());
+
+        ErrorThrow errorThrow = errorTriggerScript.execute(identitySession);
+
+        assertEquals(1, errorThrow.getOperators().size());
+        assertEquals("department2", errorThrow.getOperators().get(0).getIdentity());
+    }
+
+    private FlowSession sessionWithIdentity(String identity) {
+        return FlowSession.startSession(factory.repositoryHolder, user.asIdentity(identity),
+                flowSession.getWorkflow(), flowSession.getCurrentNode(), flowSession.getCurrentAction(),
+                flowSession.getFormData(), 0);
+    }
 }

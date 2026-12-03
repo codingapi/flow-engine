@@ -171,6 +171,26 @@ public class FlowValidationException extends FlowException {
     }
 
     /**
+     * 取人脚本返回值中存在不支持的元素（issue #303）。
+     *
+     * <p>替代原先的 {@code NumberFormatException}：脚本写出非法返回值时给出脚本类型、
+     * 元素类型与元素内容，便于定位是哪个脚本、返回了什么。
+     *
+     * @param scriptType   脚本类型标识（如 {@code operatorLoad} / {@code errorTrigger}）
+     * @param elementType  不支持的元素类型
+     * @param elementValue 不支持的元素内容
+     * @return exception
+     */
+    public static FlowValidationException operatorScriptResultInvalid(String scriptType,
+                                                                     String elementType,
+                                                                     String elementValue) {
+        return new FlowValidationException("validation.operator.scriptResult.invalid",
+                String.format("Unsupported operator script result element from %s: %s (%s), "
+                                + "supported forms: List<Long>, List<OperatorKey>, List<IFlowOperator>",
+                        scriptType, elementType, elementValue));
+    }
+
+    /**
      * 节点未匹配到审批人且异常处理配置为「异常提示」，需要阻断本次操作（issue #296）。
      * <p>
      * 提示信息优先使用流程配置的文案；未配置时回落为带节点名称的默认文案。

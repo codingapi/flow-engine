@@ -159,7 +159,7 @@ advice.setOperatorSelectOperators(Map.of(nextNodeId, List.of(OperatorKey.of(3L, 
 
 ### 3.4 在脚本中使用身份
 
-`GroovyScriptRequest` 新增三个函数：
+**读取身份**：`GroovyScriptRequest` 提供三个函数（常用于条件脚本）：
 
 | 脚本函数 | 含义 |
 |----------|------|
@@ -176,23 +176,70 @@ def run(request) {
 }
 ```
 
+**产出参与人**（取人脚本，以及异常脚本的 `operators`）支持三种返回形态，允许在同一列表内混用（逐元素判定）：
+
+| 形态 | 示例 | 身份来源 | 是否回查 |
+|------|------|----------|----------|
+| `List<Long>` | `return [1, 2]` | 默认身份 | 是（按默认身份批量） |
+| `List<OperatorKey>` | `return [request.getCreatedOperatorKey()]` | `OperatorKey.identity()` | 是（按身份分组批量） |
+| `List<IFlowOperator>` | `return [$bind.getOperatorByIdentity(2, 'department1')]` | 对象自带 `getIdentity()` | **否**，直接采用 |
+
+约定：
+
+- 三种形态由 `OperatorScriptResultResolver` 统一解析，回查按身份分组批量执行、结果按脚本返回顺序输出；
+- 顶层可写单值（`return request.getCreatedOperatorId()`），按单元素处理；
+- 非正数的人员 id（存量脚本用 `[-1]` 表示「无审批人」）会被跳过，不抛异常；
+- 其他非法元素抛 `FlowValidationException`，消息带脚本类型、元素类型与元素内容（不再出现 `NumberFormatException`）。
+
+**默认模板（issue #303 起）**：新建节点的取人脚本为
+
+```groovy
+// @SCRIPT_TITLE 流程创建者
+// @SCRIPT_META {"type":"creator"}
+def run(request){
+    return [request.getCreatedOperatorKey()]
+}
+```
+
+创建者以**发起时的身份**参与流程。存量流程定义里的旧脚本（`return [request.getCreatedOperatorId()]`）行为不变，仍落默认身份；需要身份时把脚本改为 `getCreatedOperatorKey()`。
+
+构造带身份的人员标识：
+
+| 脚本函数 | 返回 | 说明 |
+|----------|------|------|
+| `request.getCreatedOperatorKey()` | `OperatorKey` | 创建者 + 创建时身份 |
+| `request.getCurrentOperatorKey()` | `OperatorKey` | 当前审批人 + 当前身份 |
+| `request.getSubmitOperatorKey()` | `OperatorKey` | 提交人 + 提交时身份 |
+| `$bind.getOperatorKey(userId, identity)` | `OperatorKey` | 只构造标识，不回查 |
+| `request.findPreviousNodeOperators()` | `List<IFlowOperator>` | 上一节点实际审批人，含身份 |
+| `$bind.getOperatorByIdentity(userId, identity)` | `IFlowOperator` | 回查得到带身份的操作者 |
+| `request.findPreviousNodeOperatorIds()` | `List<Long>` | 上一节点审批人 id（不含身份，保留兼容） |
+
 人员差异（审批人脚本）：
 
 ```groovy
 def run(request) {
     def identity = request.getCreatedOperatorIdentity()
-    if (identity == 'department1') return [boss1Id]
-    if (identity == 'department2') return [boss2Id]
+    if (identity == 'department1') return [request.getCreatedOperatorKey()]
+    if (identity == 'department2') return [$bind.getOperatorKey(boss2Id, 'department2')]
     return [defaultBossId]
 }
 ```
 
-需要「让某人以指定身份参与」时，用 `$bind.getOperatorByIdentity(id, identity)` 拿到带身份的操作者：
+让某人以指定身份参与：
 
 ```groovy
 def run(request) {
     // 让 user2 以 department1 的身份成为审批人（记录里落的就是 department1）
     return [$bind.getOperatorByIdentity(2, 'department1')]
+}
+```
+
+复用上一节点审批人（含身份）：
+
+```groovy
+def run(request) {
+    return request.findPreviousNodeOperators()
 }
 ```
 
@@ -305,6 +352,7 @@ codingapi.flow.identity.match-mode=USER_ONLY
 | 工作流定义 | 与身份无关，导入导出不受影响 |
 | 身份长度 | ≤ 64 字符（复合 key 用 `:` 拼接），入口与落库双处校验 |
 | 待办索引 | 实体未声明 `@Index`，大表请按 DDL 脚本手工加索引 |
+| 默认取人脚本 | issue #303 起新建节点的默认脚本返回 `OperatorKey`（创建者以发起身份参与）；存量流程定义中的旧脚本不受影响，不迁移 |
 | 不做的事 | 引擎不建组织模型、不做身份授权校验（「user1 能否以 department1 身份操作」由业务侧保证）、不冻结身份名称 |
 
 > 身份是一个**不透明字符串**，不要尝试在引擎里比较它的业务含义；需要「部门名称」等展示信息，由宿主维护 `identity → 名称` 的映射自行渲染（框架不提供附加属性字段）。
@@ -333,6 +381,11 @@ codingapi.flow.identity.match-mode=USER_ONLY
 
 前端应提供「选择 / 切回默认身份」的入口（示例工程见 5.2）：`STRICT` 或锁定身份查看时，用户仍能处理存量事项；
 默认 `USER_ONLY` 下它的作用是声明**本次操作身份**（脚本上下文与留痕），不影响能看到哪些数据。
+
+> **默认取人脚本升级（issue #303）**：新建节点的默认取人脚本已从 `[request.getCreatedOperatorId()]`
+> 改为 `[request.getCreatedOperatorKey()]`，创建者以**发起时的身份**参与。因此同一条流程在升级前后发起的实例，
+> 创建者节点的身份可能不同（旧实例为默认身份）。这是「身份跟随发起上下文」的预期行为，不做数据迁移；
+> 存量流程定义中的脚本文本是独立保存的，不会被自动改写。
 
 ### 5.2 示例工程如何验证
 
