@@ -30,11 +30,12 @@ public final class OperatorIdentity {
     public static final int MAX_LENGTH = 64;
 
     /**
-     * 待办合并键中用于拼接身份的分隔符。
+     * 身份保留字符：供各类「身份参与拼接」的键格式使用（当前为待办合并键的身份后缀）。
      *
-     * <p>身份本身不允许包含该字符，否则「身份」与「合并键后缀」语义无法区分。
+     * <p>身份本身不允许包含该字符，否则「身份」与「键后缀」语义无法区分。
+     * 该常量是本仓库唯一声明，键模型（{@code TodoMergeKey}）引用它，不再各自声明。
      */
-    public static final String KEY_SEPARATOR = "#";
+    public static final String RESERVED_KEY_MARK = "#";
 
     /**
      * 当前身份的请求头名称（issue #301）。
@@ -91,7 +92,7 @@ public final class OperatorIdentity {
      * <p>约束：
      * <ul>
      *     <li>长度不超过 {@link #MAX_LENGTH}，与 DDL 列宽一致；</li>
-     *     <li>不允许包含 {@link #KEY_SEPARATOR}，否则与待办合并键的后缀语义冲突；</li>
+     *     <li>不允许包含 {@link #RESERVED_KEY_MARK}，否则与待办合并键的后缀语义冲突；</li>
      *     <li>不允许包含控制字符，避免污染内部以控制字符拼接的缓存键。</li>
      * </ul>
      *
@@ -104,8 +105,8 @@ public final class OperatorIdentity {
         if (normalized.length() > MAX_LENGTH) {
             throw FlowValidationException.operatorIdentityTooLong(normalized.length(), MAX_LENGTH);
         }
-        if (normalized.contains(KEY_SEPARATOR)) {
-            throw FlowValidationException.operatorIdentityInvalid(KEY_SEPARATOR);
+        if (normalized.contains(RESERVED_KEY_MARK)) {
+            throw FlowValidationException.operatorIdentityInvalid(RESERVED_KEY_MARK);
         }
         for (int i = 0; i < normalized.length(); i++) {
             char c = normalized.charAt(i);

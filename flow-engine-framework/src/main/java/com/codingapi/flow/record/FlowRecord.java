@@ -12,6 +12,7 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.operator.OperatorIdentityMatchMode;
 import com.codingapi.flow.operator.OperatorIdentityPolicy;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.session.IRepositoryHolder;
@@ -50,7 +51,6 @@ public class FlowRecord {
      * 待办合并键中身份后缀的分隔符（issue #288）。
      * <p>仅在身份非空时追加，默认身份不使用，保证存量键格式不变。
      */
-    private static final String IDENTITY_KEY_SUFFIX = "#";
 
     /**
      * 记录id
@@ -347,37 +347,16 @@ public class FlowRecord {
      * 需要收拢时执行 {@code FlowTodoMigrateService} 重建待办快照即可。
      */
     public String getTodoKey() {
-        if (mergeable) {
-            long mergeOperatorId;
-            String mergeOperatorIdentity;
-            switch (mergeType) {
-                case CREATOR -> {
-                    mergeOperatorId = createOperatorId;
-                    mergeOperatorIdentity = createOperatorIdentity;
-                }
-                case SUBMITTER -> {
-                    mergeOperatorId = submitOperatorId;
-                    mergeOperatorIdentity = submitOperatorIdentity;
-                }
-                default -> {
-                    mergeOperatorId = currentOperatorId;
-                    mergeOperatorIdentity = currentOperatorIdentity;
-                }
-            }
-            String todoKey = String.format("%s-%s-%s", mergeOperatorId, workRuntimeId, nodeId);
-            // 按人合并：身份只是脚本与留痕信息，不参与合并键，否则同一人会出现多条待办
-            if (OperatorIdentityPolicy.matchMode() == OperatorIdentityMatchMode.USER_ONLY) {
-                return todoKey;
-            }
-            String identity = OperatorIdentity.normalize(mergeOperatorIdentity);
-            // 默认身份保持历史键格式，保证升级过程中存量待办的合并关系不断裂
-            if (identity.isEmpty()) {
-                return todoKey;
-            }
-            return todoKey + IDENTITY_KEY_SUFFIX + identity;
-        } else {
+        if (!mergeable) {
             return String.valueOf(id);
         }
+        // 「谁参与合并」是领域决策，留在这里；「键怎么拼」是键格式，交给 TodoMergeKey。
+        OperatorKey mergeOperator = switch (mergeType) {
+            case CREATOR -> OperatorKey.of(createOperatorId, createOperatorIdentity);
+            case SUBMITTER -> OperatorKey.of(submitOperatorId, submitOperatorIdentity);
+            default -> OperatorKey.of(currentOperatorId, currentOperatorIdentity);
+        };
+        return TodoMergeKey.of(mergeOperator, workRuntimeId, nodeId, OperatorIdentityPolicy.matchMode()).value();
     }
 
 
