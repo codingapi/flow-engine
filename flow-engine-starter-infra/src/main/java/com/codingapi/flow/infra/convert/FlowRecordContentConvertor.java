@@ -69,6 +69,10 @@ public class FlowRecordContentConvertor {
         content.setRecordState(record.getRecordState());
         content.setFlowState(record.getFlowState());
         content.setNotify(record.getNotify());
+        // issue #306：已办列表的办理人（历史数据为空，身份统一归一化为默认身份）
+        content.setHandleOperatorId(record.getHandleOperatorId());
+        content.setHandleOperatorName(record.getHandleOperatorName());
+        content.setHandleOperatorIdentity(OperatorIdentity.normalize(record.getHandleOperatorIdentity()));
         return content;
     }
 }
