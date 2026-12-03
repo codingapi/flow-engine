@@ -5,6 +5,7 @@ import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
@@ -217,6 +218,23 @@ public class GroovyScriptRequest {
     }
 
     /**
+     * 获取上一节点的审批人员列表（含身份，issue #303）。
+     * <p>由 {@link FlowSession#loadPreviousNodeOperators()} 提供能力，此处仅做透传。
+     * 与 {@link #findPreviousNodeOperatorIds()} 的区别：返回带身份的操作者，可直接作为取人脚本返回值。
+     * <pre>
+     * def run(request){
+     *     return request.findPreviousNodeOperators()
+     * }
+     * </pre>
+     *
+     * @return 上一节点的审批人员列表，无法确定时返回空列表
+     */
+    @ScriptFunction(name = "findPreviousNodeOperators", description = "获取上一节点审批人员列表（含身份）")
+    public List<IFlowOperator> findPreviousNodeOperators() {
+        return this.flowSession.loadPreviousNodeOperators();
+    }
+
+    /**
      * 获取当前操作对象
      */
     @ScriptFunction(name = "getCurrentAction", description = "获取当前操作对象")
@@ -312,6 +330,37 @@ public class GroovyScriptRequest {
     @ScriptFunction(name = "getSubmitOperatorIdentity", description = "获取流程提交人身份标识")
     public String getSubmitOperatorIdentity() {
         return OperatorIdentity.of(this.submitOperator);
+    }
+
+    /**
+     * 流程创建者标识（人员id + 身份，issue #303）
+     * <p>取人脚本默认返回该对象，保证创建者以「发起时的身份」参与流程，而不是退化为默认身份。
+     *
+     * @return 创建者标识
+     */
+    @ScriptFunction(name = "getCreatedOperatorKey", description = "获取流程创建者标识（含身份）")
+    public OperatorKey getCreatedOperatorKey() {
+        return OperatorKey.of(this.createdOperator.getUserId(), OperatorIdentity.of(this.createdOperator));
+    }
+
+    /**
+     * 流程审批者标识（人员id + 身份，issue #303）
+     *
+     * @return 当前审批者标识
+     */
+    @ScriptFunction(name = "getCurrentOperatorKey", description = "获取流程审批者标识（含身份）")
+    public OperatorKey getCurrentOperatorKey() {
+        return OperatorKey.of(this.currentOperator.getUserId(), OperatorIdentity.of(this.currentOperator));
+    }
+
+    /**
+     * 流程提交人标识（人员id + 身份，issue #303）
+     *
+     * @return 提交人标识
+     */
+    @ScriptFunction(name = "getSubmitOperatorKey", description = "获取流程提交人标识（含身份）")
+    public OperatorKey getSubmitOperatorKey() {
+        return OperatorKey.of(this.submitOperator.getUserId(), OperatorIdentity.of(this.submitOperator));
     }
 
 

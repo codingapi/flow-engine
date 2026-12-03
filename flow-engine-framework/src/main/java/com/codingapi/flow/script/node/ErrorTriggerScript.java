@@ -1,7 +1,7 @@
 package com.codingapi.flow.script.node;
 
 import com.codingapi.flow.error.ErrorThrow;
-import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
@@ -12,7 +12,6 @@ import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -25,13 +24,20 @@ import java.util.Map;
  *     <li>{@code Map}：{@code [type:'prompt', message:'...']} 异常提示，或 {@code [type:'node', node:'节点id']} /
  *     {@code [type:'operators', operators:[1,2]]} 显式声明类型；</li>
  *     <li>{@code String}：跳转节点 id（历史写法）；</li>
- *     <li>{@code List}：默认审批人员 id 列表（历史写法）；</li>
+ *     <li>{@code List}：默认审批人员列表（历史写法）；</li>
  *     <li>{@code Number}：单个默认审批人员 id（历史写法）。</li>
  * </ul>
+ * 人员列表经 {@link OperatorScriptResultResolver} 解析，支持 {@code List<Long>} /
+ * {@code List<OperatorKey>} / {@code List<IFlowOperator>} 三种元素形态（issue #303）。
  * 历史写法全部保持兼容。
  */
 @AllArgsConstructor
 public class ErrorTriggerScript {
+
+    /**
+     * 脚本类型标识，用于解析异常上下文
+     */
+    private static final String SCRIPT_TYPE = "errorTrigger";
 
     @Getter
     @GroovyScript
@@ -50,15 +56,12 @@ public class ErrorTriggerScript {
             errorThrow.setNode(session.getNode(nodeId));
             return errorThrow;
         }
-        if (value instanceof List<?> userIds) {
-            return parseOperators(session, userIds);
+        if (value instanceof List<?> operators) {
+            return parseOperators(session, operators);
         }
 
-        long userId = Long.parseLong(String.valueOf(value));
         ErrorThrow errorThrow = new ErrorThrow();
-        List<IFlowOperator> operatorList = new ArrayList<>();
-        operatorList.add(session.getRepositoryHolder().getOperatorById(userId));
-        errorThrow.setOperators(operatorList);
+        errorThrow.setOperators(OperatorScriptResultResolver.resolve(session, value, SCRIPT_TYPE));
         return errorThrow;
 
     }
@@ -104,13 +107,9 @@ public class ErrorTriggerScript {
         return new ErrorThrow();
     }
 
-    private ErrorThrow parseOperators(FlowSession session, List<?> userIds) {
-        List<Long> operatorIds = new ArrayList<>();
-        for (Object userId : userIds) {
-            operatorIds.add(Long.parseLong(String.valueOf(userId)));
-        }
+    private ErrorThrow parseOperators(FlowSession session, List<?> operators) {
         ErrorThrow errorThrow = new ErrorThrow();
-        errorThrow.setOperators(session.getRepositoryHolder().findOperatorByIds(operatorIds));
+        errorThrow.setOperators(OperatorScriptResultResolver.resolve(session, operators, SCRIPT_TYPE));
         return errorThrow;
     }
 

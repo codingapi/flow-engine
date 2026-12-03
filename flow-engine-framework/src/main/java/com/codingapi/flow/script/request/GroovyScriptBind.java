@@ -1,6 +1,7 @@
 package com.codingapi.flow.script.request;
 
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.springboot.script.annotation.ScriptFunction;
@@ -64,6 +65,14 @@ public class GroovyScriptBind {
     public IFlowOperator getOperatorByIdentity(@ScriptParameter(description = "用户id") long userId,
                                                @ScriptParameter(description = "身份标识") String identity) {
         return context.getOperatorById(userId, identity);
+    }
+
+    @ScriptFunction(
+            name = "getOperatorKey",
+            description = "根据用户id与身份标识构造操作者标识（不回查），可直接作为取人脚本返回值（issue #303）")
+    public OperatorKey getOperatorKey(@ScriptParameter(description = "用户id") long userId,
+                                      @ScriptParameter(description = "身份标识") String identity) {
+        return OperatorKey.of(userId, identity);
     }
 
     @ScriptFunction(

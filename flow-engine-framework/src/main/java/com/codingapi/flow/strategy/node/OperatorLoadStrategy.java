@@ -5,14 +5,12 @@ import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.script.node.OperatorLoadScript;
+import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.session.IRepositoryHolder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -79,35 +77,12 @@ public class OperatorLoadStrategy extends BaseStrategy {
     /**
      * 按 {@code (人员id, 身份)} 加载已分配的操作人（issue #288 衍生 / #292）。
      *
-     * <p>按身份分组批量回查，避免逐个 {@code getOperatorById} 造成 N+1；
+     * <p>回查逻辑统一由 {@link OperatorScriptResultResolver} 提供：按身份分组批量回查，
      * 返回顺序与分配顺序一致，保证多人审批的执行顺序稳定。
      */
     private List<IFlowOperator> loadAssignedOperators(IRepositoryHolder repositoryHolder,
                                                       List<OperatorKey> assignedOperators) {
-        Map<String, List<Long>> operatorIdsByIdentity = new LinkedHashMap<>();
-        for (OperatorKey operator : assignedOperators) {
-            operatorIdsByIdentity
-                    .computeIfAbsent(operator.identity(), key -> new ArrayList<>())
-                    .add(operator.operatorId());
-        }
-        Map<String, IFlowOperator> operatorMap = new HashMap<>();
-        operatorIdsByIdentity.forEach((identity, operatorIds) -> {
-            List<IFlowOperator> operators = repositoryHolder.findOperatorByIds(operatorIds, identity);
-            if (operators == null) {
-                return;
-            }
-            for (IFlowOperator operator : operators) {
-                operatorMap.put(OperatorKey.of(operator.getUserId(), identity).key(), operator);
-            }
-        });
-        List<IFlowOperator> result = new ArrayList<>(assignedOperators.size());
-        for (OperatorKey operator : assignedOperators) {
-            IFlowOperator flowOperator = operatorMap.get(operator.key());
-            if (flowOperator != null) {
-                result.add(flowOperator);
-            }
-        }
-        return result;
+        return OperatorScriptResultResolver.resolve(repositoryHolder, assignedOperators, "operatorAssignment");
     }
 
     /**
