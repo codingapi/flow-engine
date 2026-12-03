@@ -3,165 +3,79 @@ package com.codingapi.flow.script.operator;
 import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorKey;
-import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.session.IRepositoryHolder;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 取人脚本返回值解析器（issue #303）。
+ * 取人脚本返回值解析器（issue #303 / #311 P4）。
  *
- * <p>负责把脚本返回值统一解析为 {@link IFlowOperator} 列表，是「脚本返回值 → 流程参与人」的唯一边界。
- * 支持三种元素形态，允许同一列表内混用，逐元素判定：
+ * <p>职责唯一：把脚本返回值解析为 {@link IFlowOperator} 列表，是
+ * 「脚本返回值 → 流程参与人」的唯一边界。
+ *
+ * <p>依赖（仓储、脚本类型）经构造注入，一次构造完成一次解析：
+ * <pre>{@code
+ * new OperatorScriptResultResolver(holder, "operatorLoad").resolve(scriptResult);
+ * }</pre>
+ * 调用方不需要在多个重载之间做选择，也不需要每次把仓储再传一遍。
+ *
+ * <p>解析分三步，每一步都由独立对象承载：
  * <ol>
- *     <li>{@link IFlowOperator} —— 直接采用，不回查，身份取对象自带的 {@code getIdentity()}；</li>
- *     <li>{@link OperatorKey} —— 按身份分组批量回查，身份取 {@code key.identity()}；</li>
- *     <li>{@link Number}（含纯数字字符串）—— 按默认身份批量回查，保持存量脚本行为。</li>
+ *     <li><b>归一化</b>：集合 / 数组 / 单值 / {@code null} 统一为元素列表；</li>
+ *     <li><b>元素化</b>：每个元素判定为 {@link OperatorScriptElement.Direct}（直接采用）
+ *     或 {@link OperatorScriptElement.Pending}（按身份回查）；</li>
+ *     <li><b>批量回查</b>：{@link PendingOperators} 按身份分组一次查完，再按脚本返回顺序还原。</li>
  * </ol>
+ * 允许同一列表内混用三种形态；输出顺序与脚本返回一致，保证多人审批的执行顺序稳定。
  *
- * <p>顶层允许非集合的单值（自动包装为单元素列表）与 {@code null}（视为无人员），
- * 便于存量脚本 {@code return request.getCreatedOperatorId()} 继续可用。
- *
- * <p>非正数的人员 id（存量脚本用 {@code -1} 表示「无审批人」）视为「该元素无人员」，直接跳过，
- * 不抛异常，保证「未匹配到审批人」仍由下游的异常处理逻辑接管。
- *
- * <p>回查按身份分组批量执行，避免逐个回查造成 N+1；结果按脚本返回顺序重排，
- * 保证多人审批的执行顺序稳定。
- *
- * @see OperatorKey
+ * @see OperatorScriptElement
+ * @see PendingOperators
  */
 public final class OperatorScriptResultResolver {
 
-    /**
-     * 默认脚本类型标识，仅用于异常上下文
-     */
-    private static final String DEFAULT_SCRIPT_TYPE = "operatorScript";
+    private final IRepositoryHolder repositoryHolder;
 
-    private OperatorScriptResultResolver() {
+    /**
+     * 脚本类型标识，仅用于异常上下文
+     */
+    private final String scriptType;
+
+    /**
+     * @param repositoryHolder 仓储持有者，用于按身份回查参与人
+     * @param scriptType       脚本类型标识（如 {@code operatorLoad} / {@code errorTrigger}），用于异常上下文
+     */
+    public OperatorScriptResultResolver(IRepositoryHolder repositoryHolder, String scriptType) {
+        this.repositoryHolder = repositoryHolder;
+        this.scriptType = scriptType;
     }
 
     /**
-     * 解析脚本返回值（从会话中取仓储）。
+     * 解析脚本返回值。
      *
-     * @param session      流程会话，不能为空
      * @param scriptResult 脚本返回值，支持集合 / 数组 / 单值 / {@code null}
      * @return 流程参与人列表，顺序与脚本返回一致
-     */
-    public static List<IFlowOperator> resolve(FlowSession session, Object scriptResult) {
-        return resolve(session.getRepositoryHolder(), scriptResult, DEFAULT_SCRIPT_TYPE);
-    }
-
-    /**
-     * 解析脚本返回值（从会话中取仓储，指定脚本类型用于异常上下文）。
-     *
-     * @param session      流程会话
-     * @param scriptResult 脚本返回值
-     * @param scriptType   脚本类型标识
-     * @return 流程参与人列表
-     */
-    public static List<IFlowOperator> resolve(FlowSession session, Object scriptResult, String scriptType) {
-        return resolve(session.getRepositoryHolder(), scriptResult, scriptType);
-    }
-
-    /**
-     * 解析脚本返回值（指定仓储）。
-     *
-     * @param repositoryHolder 仓储持有者
-     * @param scriptResult     脚本返回值
-     * @return 流程参与人列表
-     */
-    public static List<IFlowOperator> resolve(IRepositoryHolder repositoryHolder, Object scriptResult) {
-        return resolve(repositoryHolder, scriptResult, DEFAULT_SCRIPT_TYPE);
-    }
-
-    /**
-     * 解析脚本返回值（指定仓储与脚本类型，用于异常上下文）。
-     *
-     * @param repositoryHolder 仓储持有者
-     * @param scriptResult     脚本返回值
-     * @param scriptType       脚本类型标识（如 {@code operatorLoad} / {@code errorTrigger}）
-     * @return 流程参与人列表
      * @throws FlowValidationException 返回值中存在不支持的元素
      */
-    public static List<IFlowOperator> resolve(IRepositoryHolder repositoryHolder,
-                                             Object scriptResult,
-                                             String scriptType) {
-        List<Object> elements = toElements(scriptResult);
+    public List<IFlowOperator> resolve(Object scriptResult) {
+        List<OperatorScriptElement> elements = parse(scriptResult);
         if (elements.isEmpty()) {
             return List.of();
         }
-
-        List<Slot> slots = new ArrayList<>(elements.size());
-        List<OperatorKey> pendingKeys = new ArrayList<>();
-        for (Object element : elements) {
-            if (element == null) {
-                continue;
+        PendingOperators pendingOperators = new PendingOperators(repositoryHolder);
+        for (OperatorScriptElement element : elements) {
+            if (element instanceof OperatorScriptElement.Pending pending) {
+                pendingOperators.collect(pending.key());
             }
-            if (element instanceof IFlowOperator operator) {
-                if (!hasUserId(operator.getUserId())) {
-                    continue;
-                }
-                slots.add(new Slot(operator, null));
-                continue;
-            }
-            if (element instanceof OperatorKey key) {
-                if (!hasUserId(key.operatorId())) {
-                    continue;
-                }
-                slots.add(new Slot(null, key));
-                pendingKeys.add(key);
-                continue;
-            }
-            if (element instanceof Number number) {
-                long userId = toUserId(number, element, scriptType);
-                if (!hasUserId(userId)) {
-                    continue;
-                }
-                OperatorKey key = OperatorKey.ofDefault(userId);
-                slots.add(new Slot(null, key));
-                pendingKeys.add(key);
-                continue;
-            }
-            if (element instanceof CharSequence text) {
-                String value = text.toString().trim();
-                if (value.isEmpty()) {
-                    continue;
-                }
-                if (!isNumeric(value)) {
-                    throw FlowValidationException.operatorScriptResultInvalid(
-                            scriptType, element.getClass().getName(), value);
-                }
-                long userId = parseUserId(value, element, scriptType);
-                if (!hasUserId(userId)) {
-                    continue;
-                }
-                OperatorKey key = OperatorKey.ofDefault(userId);
-                slots.add(new Slot(null, key));
-                pendingKeys.add(key);
-                continue;
-            }
-            throw FlowValidationException.operatorScriptResultInvalid(
-                    scriptType, element.getClass().getName(), String.valueOf(element));
         }
+        Map<String, IFlowOperator> resolved = pendingOperators.load();
 
-        if (slots.isEmpty()) {
-            return List.of();
-        }
-
-        Map<String, IFlowOperator> resolved = batchResolve(repositoryHolder, pendingKeys);
-        List<IFlowOperator> operators = new ArrayList<>(slots.size());
-        for (Slot slot : slots) {
-            if (slot.operator() != null) {
-                operators.add(slot.operator());
-                continue;
-            }
-            IFlowOperator operator = resolved.get(slot.key().key());
+        List<IFlowOperator> operators = new ArrayList<>(elements.size());
+        for (OperatorScriptElement element : elements) {
+            IFlowOperator operator = element.resolveFrom(resolved);
             if (operator != null) {
                 operators.add(operator);
             }
@@ -170,40 +84,55 @@ public final class OperatorScriptResultResolver {
     }
 
     /**
-     * 按身份分组批量回查，返回以 {@link OperatorKey#key()} 为键的操作者索引。
-     *
-     * @param repositoryHolder 仓储持有者
-     * @param keys             待回查的操作者标识
-     * @return 操作者索引
+     * 把脚本返回值解析为元素列表，跳过「无人员」的元素。
      */
-    private static Map<String, IFlowOperator> batchResolve(IRepositoryHolder repositoryHolder,
-                                                         List<OperatorKey> keys) {
-        if (keys.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, List<Long>> operatorIdsByIdentity = new LinkedHashMap<>();
-        for (OperatorKey key : keys) {
-            operatorIdsByIdentity
-                    .computeIfAbsent(key.identity(), identity -> new ArrayList<>())
-                    .add(key.operatorId());
-        }
-        Map<String, IFlowOperator> operatorMap = new HashMap<>();
-        operatorIdsByIdentity.forEach((identity, operatorIds) -> {
-            List<IFlowOperator> operators = repositoryHolder.findOperatorByIds(operatorIds, identity);
-            if (operators == null) {
-                return;
+    private List<OperatorScriptElement> parse(Object scriptResult) {
+        List<Object> values = toValues(scriptResult);
+        List<OperatorScriptElement> elements = new ArrayList<>(values.size());
+        for (Object value : values) {
+            OperatorScriptElement element = toElement(value);
+            if (element != null && element.hasParticipant()) {
+                elements.add(element);
             }
-            for (IFlowOperator operator : operators) {
-                operatorMap.put(OperatorKey.of(operator.getUserId(), identity).key(), operator);
+        }
+        return elements;
+    }
+
+    /**
+     * 单个返回值 → 元素；{@code null} 与空串返回 {@code null}（表示该元素无人员）。
+     */
+    private OperatorScriptElement toElement(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof IFlowOperator operator) {
+            return new OperatorScriptElement.Direct(operator);
+        }
+        if (value instanceof OperatorKey key) {
+            return new OperatorScriptElement.Pending(key);
+        }
+        if (value instanceof Number number) {
+            return new OperatorScriptElement.Pending(OperatorKey.ofDefault(toUserId(number, value)));
+        }
+        if (value instanceof CharSequence text) {
+            String trimmed = text.toString().trim();
+            if (trimmed.isEmpty()) {
+                return null;
             }
-        });
-        return operatorMap;
+            if (!isNumeric(trimmed)) {
+                throw FlowValidationException.operatorScriptResultInvalid(
+                        scriptType, value.getClass().getName(), trimmed);
+            }
+            return new OperatorScriptElement.Pending(OperatorKey.ofDefault(parseUserId(trimmed, value)));
+        }
+        throw FlowValidationException.operatorScriptResultInvalid(
+                scriptType, value.getClass().getName(), String.valueOf(value));
     }
 
     /**
      * 把脚本返回值归一化为元素列表：集合 / 数组 / 单值 / {@code null}
      */
-    private static List<Object> toElements(Object scriptResult) {
+    private List<Object> toValues(Object scriptResult) {
         if (scriptResult == null) {
             return List.of();
         }
@@ -212,18 +141,18 @@ public final class OperatorScriptResultResolver {
         }
         if (scriptResult.getClass().isArray()) {
             int length = Array.getLength(scriptResult);
-            List<Object> elements = new ArrayList<>(length);
+            List<Object> values = new ArrayList<>(length);
             for (int i = 0; i < length; i++) {
-                elements.add(Array.get(scriptResult, i));
+                values.add(Array.get(scriptResult, i));
             }
-            return elements;
+            return values;
         }
-        List<Object> elements = new ArrayList<>(1);
-        elements.add(scriptResult);
-        return elements;
+        List<Object> values = new ArrayList<>(1);
+        values.add(scriptResult);
+        return values;
     }
 
-    private static long toUserId(Number number, Object element, String scriptType) {
+    private long toUserId(Number number, Object element) {
         double value = number.doubleValue();
         long userId = number.longValue();
         if (value != (double) userId) {
@@ -233,7 +162,7 @@ public final class OperatorScriptResultResolver {
         return userId;
     }
 
-    private static long parseUserId(String value, Object element, String scriptType) {
+    private long parseUserId(String value, Object element) {
         try {
             return Long.parseLong(value);
         } catch (NumberFormatException e) {
@@ -242,15 +171,7 @@ public final class OperatorScriptResultResolver {
         }
     }
 
-    /**
-     * 是否为有效人员 id。非正数（如存量脚本用 {@code -1} 表示「无审批人」）视为「该元素无人员」，
-     * 直接跳过，保持历史行为并让下游继续走「未匹配到审批人」的异常处理。
-     */
-    private static boolean hasUserId(long userId) {
-        return userId > 0;
-    }
-
-    private static boolean isNumeric(String value) {
+    private boolean isNumeric(String value) {
         if (value.isEmpty()) {
             return false;
         }
@@ -264,11 +185,5 @@ public final class OperatorScriptResultResolver {
             }
         }
         return true;
-    }
-
-    /**
-     * 输出位置的占位：直接采用的对象，或待回查的标识
-     */
-    private record Slot(IFlowOperator operator, OperatorKey key) {
     }
 }

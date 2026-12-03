@@ -12,6 +12,7 @@ import com.codingapi.flow.manager.WorkflowStrategyManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentityGuard;
+import com.codingapi.flow.operator.OperatorSelections;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.response.ActionResponse;
 import com.codingapi.flow.record.FlowRecord;
@@ -104,16 +105,9 @@ public class FlowActionService {
         FlowSession session = flowRecord.createFlowSession(this.repositoryHolder,workflow,currentOperator,createdOperator,currentOperator,formData,flowAdvice);
 
         // 校验并持久化 APPROVER_SELECT 节点的操作人分配（含可选人员范围校验）
-        if (flowAdvice.getOperatorSelectOperators() != null
-                && !flowAdvice.getOperatorSelectOperators().isEmpty()) {
-            // 携带身份的分配优先（issue #288 衍生 / #292）
-            OperatorAssignmentService.validateAndSaveOperators(session, flowRecord.getProcessId(),
-                    flowAdvice.getOperatorSelectOperators());
-        } else if (flowAdvice.getOperatorSelectMap() != null
-                && !flowAdvice.getOperatorSelectMap().isEmpty()) {
-            OperatorAssignmentService.validateAndSave(session, flowRecord.getProcessId(),
-                    flowAdvice.getOperatorSelectMap());
-        }
+        // 「携带身份的分配优先」这条规则由 OperatorSelections 统一判断（issue #288 衍生 / #292）
+        new OperatorAssignmentService(session).assign(flowRecord.getProcessId(),
+                OperatorSelections.of(flowAdvice.getOperatorSelectOperators(), flowAdvice.getOperatorSelectMap()));
 
         // 验证会话
         currentNode.verifySession(session);

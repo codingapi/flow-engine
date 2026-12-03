@@ -15,6 +15,7 @@ import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentityGuard;
+import com.codingapi.flow.operator.OperatorSelections;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.service.WorkflowService;
@@ -94,19 +95,11 @@ public class FlowCreateService {
         }
 
         // 校验并持久化 INITIATOR_SELECT 节点的操作人分配（含可选人员范围校验）
-        boolean hasSelectOperators = request.getOperatorSelectOperators() != null
-                && !request.getOperatorSelectOperators().isEmpty();
-        boolean hasSelectIds = request.getOperatorSelectMap() != null
-                && !request.getOperatorSelectMap().isEmpty();
-        if ((hasSelectOperators || hasSelectIds) && !flowRecords.isEmpty()) {
+        // 携带身份的分配优先：同一人员的两个身份是两项，不会被合并（issue #288 衍生 / #292）
+        if (!flowRecords.isEmpty()) {
             String processId = flowRecords.get(0).getProcessId();
-            if (hasSelectOperators) {
-                // 携带身份的分配优先：同一人员的两个身份是两项，不会被合并（issue #288 衍生 / #292）
-                OperatorAssignmentService.validateAndSaveOperators(session, processId,
-                        request.getOperatorSelectOperators());
-            } else {
-                OperatorAssignmentService.validateAndSave(session, processId, request.getOperatorSelectMap());
-            }
+            new OperatorAssignmentService(session).assign(processId,
+                    OperatorSelections.of(request.getOperatorSelectOperators(), request.getOperatorSelectMap()));
         }
 
         repositoryHolder.saveRecords(flowRecords);

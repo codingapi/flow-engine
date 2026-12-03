@@ -267,7 +267,7 @@ public class PassAction extends BaseAction {
         OperatorSelectType selectType = node.strategyManager().getOperatorSelectType();
         if (selectType == OperatorSelectType.APPROVER_SELECT) {
             // 兼容存量 map、含身份的新字段，以及发起时已落库的分配（issue #288 衍生 / #292）
-            if (!OperatorAssignmentService.hasAssignment(flowSession, node.getId())) {
+            if (!new OperatorAssignmentService(flowSession).hasAssignment(node.getId())) {
                 List<IFlowOperator> range = node.strategyManager()
                         .loadOperatorRange(flowSession.updateSession(node));
                 result.add(new NodeOption(node, range));

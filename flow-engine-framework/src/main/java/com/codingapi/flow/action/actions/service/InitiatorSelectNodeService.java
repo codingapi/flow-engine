@@ -34,7 +34,7 @@ public class InitiatorSelectNodeService {
                 OperatorSelectType selectType = node.strategyManager().getOperatorSelectType();
                 if (selectType == OperatorSelectType.INITIATOR_SELECT) {
                     // 兼容存量 map、含身份的新字段，以及发起时已落库的分配（issue #288 衍生 / #292）
-                    if (!OperatorAssignmentService.hasAssignment(this.flowSession, node.getId())) {
+                    if (!new OperatorAssignmentService(this.flowSession).hasAssignment(node.getId())) {
                         List<IFlowOperator> range = node.strategyManager()
                                 .loadOperatorRange(this.flowSession.updateSession(node));
                         operatorSelectNodes.add(new NodeOption(node, range));
