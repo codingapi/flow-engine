@@ -89,14 +89,14 @@ class HandleOperatorIdentityFlowTest {
         submit(workflow, startRecordId, DEPARTMENT_1);
 
         FlowRecord approvalRecord = todoRecordOf(APPROVER);
-        assertEquals(OperatorIdentity.DEFAULT, approvalRecord.getCurrentOperatorIdentity(),
+        assertEquals(OperatorIdentity.DEFAULT.value(), approvalRecord.getCurrentOperatorIdentity(),
                 "固定审批人脚本只返回 id，归属身份应为默认身份");
 
         pass(workflow, approvalRecord.getId(), APPROVER, DEPARTMENT_2);
 
         FlowRecord done = factory.flowRecordRepository.get(approvalRecord.getId());
         assertTrue(done.isDone(), "记录应已办结");
-        assertEquals(OperatorIdentity.DEFAULT, done.getCurrentOperatorIdentity(),
+        assertEquals(OperatorIdentity.DEFAULT.value(), done.getCurrentOperatorIdentity(),
                 "归属身份不能被办理行为改写");
         assertEquals(APPROVER, done.getHandleOperatorId(), "办理人应留痕");
         assertEquals("approver", done.getHandleOperatorName(), "办理人名称应留痕");
@@ -146,7 +146,7 @@ class HandleOperatorIdentityFlowTest {
         FlowRecord saved = factory.flowRecordRepository.get(approvalRecord.getId());
         assertTrue(saved.isTodo(), "暂存后记录仍为待办");
         assertEquals(0L, saved.getHandleOperatorId(), "暂存不应写办理人 id");
-        assertEquals(OperatorIdentity.DEFAULT, saved.getHandleOperatorIdentity(), "暂存不应写办理人身份");
+        assertEquals(OperatorIdentity.DEFAULT.value(), saved.getHandleOperatorIdentity(), "暂存不应写办理人身份");
     }
 
     // ==================== 流程构建 ====================

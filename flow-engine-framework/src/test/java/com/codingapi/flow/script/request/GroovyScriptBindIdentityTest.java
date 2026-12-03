@@ -46,7 +46,7 @@ class GroovyScriptBindIdentityTest {
 
         assertNotNull(operator);
         assertEquals(2, operator.getUserId());
-        assertEquals("department1", OperatorIdentity.of(operator));
+        assertEquals("department1", OperatorIdentity.of(operator).value());
     }
 
     /**
@@ -58,12 +58,12 @@ class GroovyScriptBindIdentityTest {
     @Test
     void should_keep_default_identity_equivalent_to_legacy_method() {
         IFlowOperator legacy = bind.getOperatorById(2);
-        IFlowOperator byIdentity = bind.getOperatorByIdentity(2, OperatorIdentity.DEFAULT);
+        IFlowOperator byIdentity = bind.getOperatorByIdentity(2, OperatorIdentity.DEFAULT.value());
 
         assertNotNull(legacy);
         assertNotNull(byIdentity);
-        assertEquals(OperatorIdentity.of(legacy), OperatorIdentity.of(byIdentity));
-        assertEquals("", OperatorIdentity.of(byIdentity));
+        assertEquals(OperatorIdentity.of(legacy).value(), OperatorIdentity.of(byIdentity).value());
+        assertEquals("", OperatorIdentity.of(byIdentity).value());
     }
 
     /**
@@ -78,9 +78,9 @@ class GroovyScriptBindIdentityTest {
         IFlowOperator department2 = bind.getOperatorByIdentity(2, "department2");
 
         assertNotSame(department1, department2);
-        assertEquals("department1", OperatorIdentity.of(department1));
-        assertEquals("department2", OperatorIdentity.of(department2));
+        assertEquals("department1", OperatorIdentity.of(department1).value());
+        assertEquals("department2", OperatorIdentity.of(department2).value());
         // 再次取 department1 仍应是同一个带身份的对象，不能被 department2 覆盖
-        assertEquals("department1", OperatorIdentity.of(bind.getOperatorByIdentity(2, "department1")));
+        assertEquals("department1", OperatorIdentity.of(bind.getOperatorByIdentity(2, "department1")).value());
     }
 }

@@ -18,15 +18,15 @@ class OperatorIdentityValidationTest {
 
     @Test
     void should_normalize_null_to_default_and_keep_empty() {
-        assertEquals(OperatorIdentity.DEFAULT, OperatorIdentity.validate(null));
-        assertEquals("", OperatorIdentity.validate(""));
+        assertEquals(OperatorIdentity.DEFAULT.value(), OperatorIdentity.of((String) null).validate().value());
+        assertEquals("", OperatorIdentity.of("").validate().value());
     }
 
     @Test
     void should_accept_identity_at_max_length() {
         String identity = "a".repeat(OperatorIdentity.MAX_LENGTH);
 
-        assertEquals(identity, OperatorIdentity.validate(identity));
+        assertEquals(identity, OperatorIdentity.of(identity).validate().value());
     }
 
     @Test
@@ -34,14 +34,14 @@ class OperatorIdentityValidationTest {
         String identity = "a".repeat(OperatorIdentity.MAX_LENGTH + 1);
 
         FlowValidationException exception = assertThrows(FlowValidationException.class,
-                () -> OperatorIdentity.validate(identity));
+                () -> OperatorIdentity.of(identity).validate().value());
         assertTrue(exception.getMessage().contains("exceeds the max length"), exception.getMessage());
     }
 
     @Test
     void should_reject_identity_containing_merge_key_separator() {
         FlowValidationException exception = assertThrows(FlowValidationException.class,
-                () -> OperatorIdentity.validate("department1#manager"));
+                () -> OperatorIdentity.of("department1#manager").validate().value());
 
         assertTrue(exception.getMessage().contains("illegal character"), exception.getMessage());
     }
@@ -49,7 +49,7 @@ class OperatorIdentityValidationTest {
     @Test
     void should_reject_identity_containing_control_character() {
         FlowValidationException exception = assertThrows(FlowValidationException.class,
-                () -> OperatorIdentity.validate("department\u00011"));
+                () -> OperatorIdentity.of("department\u00011").validate().value());
 
         assertTrue(exception.getMessage().contains("illegal character"), exception.getMessage());
     }
@@ -57,6 +57,6 @@ class OperatorIdentityValidationTest {
     @Test
     void should_keep_normalize_lenient_for_existing_data() {
         // 存量数据可能含非法字符，读取路径必须保持宽松，不能因为校验把历史流程读崩
-        assertSame("department1#manager", OperatorIdentity.normalize("department1#manager"));
+        assertSame("department1#manager", OperatorIdentity.of("department1#manager").value());
     }
 }

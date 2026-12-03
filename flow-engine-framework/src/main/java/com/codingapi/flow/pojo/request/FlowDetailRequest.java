@@ -28,11 +28,11 @@ public class FlowDetailRequest {
     }
 
     public FlowDetailRequest(long id,long operatorId){
-        this(id, operatorId, OperatorIdentity.DEFAULT);
+        this(id, operatorId, OperatorIdentity.DEFAULT.value());
     }
 
     public FlowDetailRequest(String id, long operatorId) {
-        this(id, operatorId, OperatorIdentity.DEFAULT);
+        this(id, operatorId, OperatorIdentity.DEFAULT.value());
     }
 
     public FlowDetailRequest(long id, long operatorId, String operatorIdentity) {

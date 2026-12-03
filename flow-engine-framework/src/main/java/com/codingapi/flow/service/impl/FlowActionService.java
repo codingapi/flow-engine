@@ -11,7 +11,7 @@ import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.manager.WorkflowStrategyManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityGuard;
+import com.codingapi.flow.diagnostic.OperatorIdentityWarnLog;
 import com.codingapi.flow.operator.OperatorSelections;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.response.ActionResponse;
@@ -59,7 +59,7 @@ public class FlowActionService {
         IFlowOperator currentOperator = flowOperatorGateway.get(
                 request.getAdvice().getOperatorId(), request.getAdvice().getOperatorIdentity());
         // 审批入口同样检查身份是否真的生效，避免下游未覆盖带身份的取人方法时静默降级（issue #288 评审修复）
-        OperatorIdentityGuard.check(request.getAdvice().getOperatorId(), request.getAdvice().getOperatorIdentity(), currentOperator);
+        OperatorIdentityWarnLog.getInstance().warnOnce(request.getAdvice().getOperatorId(), request.getAdvice().getOperatorIdentity(), currentOperator);
         if (currentOperator == null) {
             throw FlowNotFoundException.operator(request.getAdvice().getOperatorId());
         }
@@ -74,7 +74,7 @@ public class FlowActionService {
         // 发起人按记录中的身份回查，避免同一 id 的不同身份拿到同一个操作者实例
         IFlowOperator createdOperator = flowOperatorGateway.get(
                 flowRecord.getCreateOperatorId(), flowRecord.getCreateOperatorIdentity());
-        OperatorIdentityGuard.check(flowRecord.getCreateOperatorId(), flowRecord.getCreateOperatorIdentity(), createdOperator);
+        OperatorIdentityWarnLog.getInstance().warnOnce(flowRecord.getCreateOperatorId(), flowRecord.getCreateOperatorIdentity(), createdOperator);
 
         WorkflowRuntime workflowRuntime = workflowService.getWorkflowRuntime(flowRecord.getWorkRuntimeId());
         if (workflowRuntime == null) {

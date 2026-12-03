@@ -4,7 +4,7 @@ import com.codingapi.flow.cache.FlowOperatorLocalThreadCache;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
-import com.codingapi.flow.operator.OperatorIdentityGuard;
+import com.codingapi.flow.diagnostic.OperatorIdentityWarnLog;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -33,7 +33,7 @@ public class GatewayContext {
      * @return 操作者
      */
     public IFlowOperator getFlowOperator(long userId) {
-        return this.getFlowOperator(userId, OperatorIdentity.DEFAULT);
+        return this.getFlowOperator(userId, OperatorIdentity.DEFAULT.value());
     }
 
     /**
@@ -50,7 +50,7 @@ public class GatewayContext {
         IFlowOperator operator = FlowOperatorLocalThreadCache.getInstance()
                 .get(userId, identity, () -> flowOperatorGateway.get(userId, identity));
         // 下游未覆盖带身份的取人方法时身份会被静默丢弃，这里补一条去重告警（issue #288 衍生 / #294）
-        OperatorIdentityGuard.check(userId, identity, operator);
+        OperatorIdentityWarnLog.getInstance().warnOnce(userId, identity, operator);
         return operator;
     }
 
@@ -71,11 +71,11 @@ public class GatewayContext {
     public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
         List<IFlowOperator> operators = FlowOperatorLocalThreadCache.getInstance()
                 .find(ids, identity, (idList) -> flowOperatorGateway.findByIds(idList, identity));
-        if (OperatorIdentity.isDefault(identity)) {
+        if (OperatorIdentity.of(identity).isDefault()) {
             return operators;
         }
         // 下游未覆盖带身份的批量重载时，批量结果会退化为默认身份（findByIds(ids) 的返回），
-        // 这里逐条回退到单条按身份取人：正确实现会返回带身份的副本，未实现则由 OperatorIdentityGuard 告警。
+        // 这里逐条回退到单条按身份取人：正确实现会返回带身份的副本，未实现则由 OperatorIdentityWarnLog 告警。
         // 不做这一层兜底时，批量路径会把身份静默丢弃，且不会产生任何日志（issue #288 评审修复）。
         Map<Long, IFlowOperator> operatorById = new HashMap<>();
         if (operators != null) {
@@ -86,7 +86,7 @@ public class GatewayContext {
         List<IFlowOperator> result = new ArrayList<>();
         for (Long id : new LinkedHashSet<>(ids)) {
             IFlowOperator operator = operatorById.get(id);
-            if (operator == null || !OperatorIdentity.same(OperatorIdentity.of(operator), identity)) {
+            if (operator == null || !OperatorIdentity.of(operator).same(OperatorIdentity.of(identity))) {
                 operator = this.getFlowOperator(id, identity);
             }
             if (operator != null) {

@@ -47,11 +47,11 @@ public class FlowRecordRepositoryMockImpl implements FlowRecordRepository {
      * 按 {@code (审批人, 身份)} 查询已办（issue #288 衍生 / #291），口径与 JPA 一致。
      */
     public List<FlowRecord> findDoneByOperator(long operatorId, String identity) {
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
         return cache.values().stream()
                 .filter(flowRecord -> flowRecord.getCurrentOperatorId() == operatorId
                         && flowRecord.isDone()
-                        && OperatorIdentity.same(flowRecord.getCurrentOperatorIdentity(), normalized))
+                        && OperatorIdentity.of(flowRecord.getCurrentOperatorIdentity()).same(OperatorIdentity.of(normalized)))
                 .toList();
     }
 
@@ -59,13 +59,13 @@ public class FlowRecordRepositoryMockImpl implements FlowRecordRepository {
      * 按 {@code (审批人, 身份)} 查询抄送（issue #288 衍生 / #291），口径与 JPA 一致。
      */
     public List<FlowRecord> findNotifyByOperator(long operatorId, String identity) {
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
         return cache.values().stream()
                 .filter(flowRecord -> flowRecord.getCurrentOperatorId() == operatorId
                         && flowRecord.isNotify()
                         && !flowRecord.isRevoked()
                         && !flowRecord.isHidden()
-                        && OperatorIdentity.same(flowRecord.getCurrentOperatorIdentity(), normalized))
+                        && OperatorIdentity.of(flowRecord.getCurrentOperatorIdentity()).same(OperatorIdentity.of(normalized)))
                 .toList();
     }
 

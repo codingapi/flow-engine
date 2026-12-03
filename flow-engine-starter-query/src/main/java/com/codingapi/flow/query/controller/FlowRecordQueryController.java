@@ -4,6 +4,7 @@ import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.mock.MockInstance;
 import com.codingapi.flow.mock.MockInstanceFactory;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.api.OperatorIdentityHeader;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.pojo.response.FlowRecordContent;
 import com.codingapi.flow.query.FlowRecordQueryService;
@@ -69,20 +70,20 @@ public class FlowRecordQueryController {
     private String loadCurrentOperatorIdentity(){
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
-        String raw = OperatorIdentity.pick(
-                request.getHeader(OperatorIdentity.HEADER_OPERATOR_IDENTITY),
+        String raw = OperatorIdentityHeader.resolve(
+                request.getHeader(OperatorIdentityHeader.OPERATOR_IDENTITY),
                 request.getParameter("operatorIdentity"),
                 request.getParameterMap().containsKey("operatorIdentity"));
         if(raw != null) {
             // 入口即校验，与命令侧口径一致（issue #288 评审修复）
-            return OperatorIdentity.validate(raw);
+            return OperatorIdentity.of(raw).validate().value();
         }
         // 覆盖了 operatorId（联调、无登录态场景）时不再继承登录用户的身份，避免人员与身份错配
         if(StringUtils.hasText(request.getParameter("operatorId"))) {
-            return OperatorIdentity.DEFAULT;
+            return OperatorIdentity.DEFAULT.value();
         }
         IFlowOperator current = (IFlowOperator) UserContext.getInstance().current();
-        return current == null ? OperatorIdentity.DEFAULT : OperatorIdentity.of(current);
+        return current == null ? OperatorIdentity.DEFAULT.value() : OperatorIdentity.of(current).value();
     }
 
 
@@ -109,13 +110,13 @@ public class FlowRecordQueryController {
     private boolean isIdentityLocked() {
         ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
         HttpServletRequest request = attributes.getRequest();
-        String scope = OperatorIdentity.pick(
-                request.getHeader(OperatorIdentity.HEADER_IDENTITY_SCOPE),
+        String scope = OperatorIdentityHeader.resolve(
+                request.getHeader(OperatorIdentityHeader.IDENTITY_SCOPE),
                 request.getParameter(IDENTITY_SCOPE_PARAM),
                 request.getParameterMap().containsKey(IDENTITY_SCOPE_PARAM));
         if (!StringUtils.hasText(scope)) {
-            String locked = OperatorIdentity.pick(
-                    request.getHeader(OperatorIdentity.HEADER_LOCK_IDENTITY),
+            String locked = OperatorIdentityHeader.resolve(
+                    request.getHeader(OperatorIdentityHeader.LOCK_IDENTITY),
                     request.getParameter(LOCK_IDENTITY_PARAM),
                     request.getParameterMap().containsKey(LOCK_IDENTITY_PARAM));
             return "true".equalsIgnoreCase(locked);

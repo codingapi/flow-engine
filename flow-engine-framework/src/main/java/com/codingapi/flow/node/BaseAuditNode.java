@@ -275,11 +275,11 @@ public abstract class BaseAuditNode extends BaseFlowNode implements IFlowNode {
                 && session.getCurrentOperator() != null
                 && OperatorIdentityContext.getInstance().matches(
                         OperatorKey.of(session.getCurrentOperator()),
-                        OperatorKey.of(session.getSubmitOperatorId(), OperatorIdentity.of(session.getSubmitOperator())))
+                        OperatorKey.of(session.getSubmitOperatorId(), OperatorIdentity.of(session.getSubmitOperator()).value()))
                 && session.getCurrentAction() != null
                 && ActionType.PASS.name().equalsIgnoreCase(session.getCurrentAction().type())) {
             long submitOperatorId = session.getSubmitOperatorId();
-            String submitOperatorIdentity = OperatorIdentity.of(session.getSubmitOperator());
+            String submitOperatorIdentity = OperatorIdentity.of(session.getSubmitOperator()).value();
             operators = operators.stream()
                     .filter(operator -> !OperatorIdentityContext.getInstance()
                             .matches(OperatorKey.of(operator), OperatorKey.of(submitOperatorId, submitOperatorIdentity)))

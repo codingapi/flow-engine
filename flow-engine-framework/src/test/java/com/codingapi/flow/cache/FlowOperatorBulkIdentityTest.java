@@ -85,7 +85,7 @@ class FlowOperatorBulkIdentityTest {
     void should_share_cache_with_legacy_bulk_load_for_default_identity() {
         User user = new User(3, "user3");
 
-        List<IFlowOperator> loaded = cache.find(List.of(3L), OperatorIdentity.DEFAULT,
+        List<IFlowOperator> loaded = cache.find(List.of(3L), OperatorIdentity.DEFAULT.value(),
                 ids -> List.of(user));
 
         assertEquals(1, loaded.size());
@@ -115,7 +115,7 @@ class FlowOperatorBulkIdentityTest {
         List<IFlowOperator> operators = legacyGateway.findByIds(List.of(1L, 2L), "department1");
 
         assertEquals(2, operators.size());
-        assertEquals("", OperatorIdentity.of(operators.get(0)));
+        assertEquals("", OperatorIdentity.of(operators.get(0)).value());
     }
 
     /**
@@ -148,11 +148,11 @@ class FlowOperatorBulkIdentityTest {
         List<IFlowOperator> operators = GatewayContext.getInstance().findByIds(List.of(1L), "department1");
 
         assertEquals(1, operators.size());
-        assertEquals("department1", OperatorIdentity.of(operators.get(0)),
+        assertEquals("department1", OperatorIdentity.of(operators.get(0)).value(),
                 "批量路径不能把请求身份静默降级为默认身份");
         // 单条读取必须命中同一个带身份的对象，说明缓存未被默认身份的对象污染
         assertEquals("department1",
-                OperatorIdentity.of(FlowOperatorLocalThreadCache.getInstance().get(1, "department1", () -> null)));
+                OperatorIdentity.of(FlowOperatorLocalThreadCache.getInstance().get(1, "department1", () -> null)).value());
     }
 
     /**

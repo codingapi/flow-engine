@@ -26,7 +26,7 @@ public class UserGateway implements FlowOperatorGateway {
     @Override
     public IFlowOperator get(long id, String identity) {
         User user = cache.get(id);
-        if (user == null || OperatorIdentity.isDefault(identity)) {
+        if (user == null || OperatorIdentity.of(identity).isDefault()) {
             return user;
         }
         return user.asIdentity(identity);
@@ -45,7 +45,7 @@ public class UserGateway implements FlowOperatorGateway {
     @Override
     public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
         List<IFlowOperator> operators = this.findByIds(ids);
-        if (OperatorIdentity.isDefault(identity)) {
+        if (OperatorIdentity.of(identity).isDefault()) {
             return operators;
         }
         return operators.stream()

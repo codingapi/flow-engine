@@ -309,7 +309,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getCreatedOperatorIdentity", description = "获取流程创建者身份标识")
     public String getCreatedOperatorIdentity() {
-        return OperatorIdentity.of(this.createdOperator);
+        return OperatorIdentity.of(this.createdOperator).value();
     }
 
     /**
@@ -319,7 +319,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getCurrentOperatorIdentity", description = "获取流程审批者身份标识")
     public String getCurrentOperatorIdentity() {
-        return OperatorIdentity.of(this.currentOperator);
+        return OperatorIdentity.of(this.currentOperator).value();
     }
 
     /**
@@ -329,7 +329,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getSubmitOperatorIdentity", description = "获取流程提交人身份标识")
     public String getSubmitOperatorIdentity() {
-        return OperatorIdentity.of(this.submitOperator);
+        return OperatorIdentity.of(this.submitOperator).value();
     }
 
     /**
@@ -340,7 +340,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getCreatedOperatorKey", description = "获取流程创建者标识（含身份）")
     public OperatorKey getCreatedOperatorKey() {
-        return OperatorKey.of(this.createdOperator.getUserId(), OperatorIdentity.of(this.createdOperator));
+        return OperatorKey.of(this.createdOperator.getUserId(), OperatorIdentity.of(this.createdOperator).value());
     }
 
     /**
@@ -350,7 +350,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getCurrentOperatorKey", description = "获取流程审批者标识（含身份）")
     public OperatorKey getCurrentOperatorKey() {
-        return OperatorKey.of(this.currentOperator.getUserId(), OperatorIdentity.of(this.currentOperator));
+        return OperatorKey.of(this.currentOperator.getUserId(), OperatorIdentity.of(this.currentOperator).value());
     }
 
     /**
@@ -360,7 +360,7 @@ public class GroovyScriptRequest {
      */
     @ScriptFunction(name = "getSubmitOperatorKey", description = "获取流程提交人标识（含身份）")
     public OperatorKey getSubmitOperatorKey() {
-        return OperatorKey.of(this.submitOperator.getUserId(), OperatorIdentity.of(this.submitOperator));
+        return OperatorKey.of(this.submitOperator.getUserId(), OperatorIdentity.of(this.submitOperator).value());
     }
 
 

@@ -14,7 +14,7 @@ package com.codingapi.flow.operator;
  * </ul>
  * 禁止在业务代码里内联 {@code userId == ... && identity.equals(...)}，也禁止自行拼接参与人键。
  *
- * <p>身份统一经 {@link OperatorIdentity#normalize(String)} 归一化，{@code null} 与空串等价；
+ * <p>身份统一经 {@link OperatorIdentity#of(String)} 归一化，{@code null} 与空串等价；
  * 归一化在紧凑构造中完成，因此 {@link #equals(Object)} 即是「严格口径下是否为同一参与人」。
  *
  * @param operatorId 人员 id
@@ -25,7 +25,7 @@ public record OperatorKey(long operatorId, String identity) {
     /**
      * 参与人键中人员 id 与身份的分隔符。
      *
-     * <p>选用不可见控制字符：身份来自请求头，可能未经 {@link OperatorIdentity#validate(String)} 校验，
+     * <p>选用不可见控制字符：身份来自请求头，可能未经 {@link OperatorIdentity#validate()} 校验，
      * 因此键的分隔符必须取「业务身份永远不可能包含」的字符，避免 {@code (1,"a#b")} 与 {@code (1,"a")} 撞键。
      * 该常量是本仓库唯一的分隔符声明，其它类不得再声明自己的分隔符。
      */
@@ -35,7 +35,7 @@ public record OperatorKey(long operatorId, String identity) {
      * 紧凑构造：身份统一归一化，保证 {@code null} 与空串等价
      */
     public OperatorKey {
-        identity = OperatorIdentity.normalize(identity);
+        identity = OperatorIdentity.of(identity).value();
     }
 
     /**
@@ -56,7 +56,7 @@ public record OperatorKey(long operatorId, String identity) {
      * @return 操作者标识
      */
     public static OperatorKey ofDefault(long operatorId) {
-        return new OperatorKey(operatorId, OperatorIdentity.DEFAULT);
+        return new OperatorKey(operatorId, OperatorIdentity.DEFAULT.value());
     }
 
     /**
@@ -93,7 +93,7 @@ public record OperatorKey(long operatorId, String identity) {
      * @return true 表示同一身份
      */
     public boolean identityEquals(String otherIdentity) {
-        return identity.equals(OperatorIdentity.normalize(otherIdentity));
+        return identity.equals(OperatorIdentity.of(otherIdentity).value());
     }
 
     /**

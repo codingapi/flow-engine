@@ -54,8 +54,8 @@ class OperatorScriptResultResolverTest {
         assertEquals(2, operators.size());
         assertEquals(2, operators.get(0).getUserId());
         assertEquals(1, operators.get(1).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(1).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(1).getIdentity());
     }
 
     /**
@@ -71,7 +71,7 @@ class OperatorScriptResultResolverTest {
         assertEquals(2, operators.get(0).getUserId());
         assertEquals("department1", operators.get(0).getIdentity());
         assertEquals(1, operators.get(1).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(1).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(1).getIdentity());
     }
 
     /**
@@ -103,7 +103,7 @@ class OperatorScriptResultResolverTest {
 
         assertEquals(3, operators.size());
         assertEquals(2, operators.get(0).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
         assertEquals(1, operators.get(1).getUserId());
         assertEquals("department2", operators.get(1).getIdentity());
         assertSame(direct, operators.get(2));
@@ -180,7 +180,7 @@ class OperatorScriptResultResolverTest {
 
         assertEquals(1, operators.size());
         assertEquals(2, operators.get(0).getUserId());
-        assertEquals(OperatorIdentity.DEFAULT, operators.get(0).getIdentity());
+        assertEquals(OperatorIdentity.DEFAULT.value(), operators.get(0).getIdentity());
     }
 
     /**

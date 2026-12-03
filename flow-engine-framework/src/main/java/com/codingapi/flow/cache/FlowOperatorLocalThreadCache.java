@@ -58,7 +58,7 @@ public class FlowOperatorLocalThreadCache {
      */
     public void sync(IFlowOperator flowOperator) {
         Map<String, IFlowOperator> operatorCaches = this.getCache();
-        operatorCaches.put(cacheKey(flowOperator.getUserId(), OperatorIdentity.of(flowOperator)), flowOperator);
+        operatorCaches.put(cacheKey(flowOperator.getUserId(), OperatorIdentity.of(flowOperator).value()), flowOperator);
         this.cache.set(operatorCaches);
     }
 
@@ -66,7 +66,7 @@ public class FlowOperatorLocalThreadCache {
      * 读取操作者（默认身份）。
      */
     public IFlowOperator get(long id, Supplier<IFlowOperator> operatorLoader) {
-        return this.get(id, OperatorIdentity.DEFAULT, operatorLoader);
+        return this.get(id, OperatorIdentity.DEFAULT.value(), operatorLoader);
     }
 
     /**
@@ -102,7 +102,7 @@ public class FlowOperatorLocalThreadCache {
      * 只有「请求了非默认身份、但拿回的却是另一个身份」才视为不一致。
      */
     private static boolean isIdentityMatched(IFlowOperator operator, String requestedIdentity) {
-        if (OperatorIdentity.isDefault(requestedIdentity)) {
+        if (OperatorIdentity.of(requestedIdentity).isDefault()) {
             return true;
         }
         return OperatorKey.of(operator).identityEquals(requestedIdentity);
@@ -115,7 +115,7 @@ public class FlowOperatorLocalThreadCache {
      * 因此这里固定使用默认身份作为缓存键，与历史行为一致。
      */
     public List<IFlowOperator> find(List<Long> ids, IFlowOperatorFinder flowOperatorFinder) {
-        return this.find(ids, OperatorIdentity.DEFAULT, flowOperatorFinder);
+        return this.find(ids, OperatorIdentity.DEFAULT.value(), flowOperatorFinder);
     }
 
     /**
@@ -143,7 +143,7 @@ public class FlowOperatorLocalThreadCache {
             return null;
         }
 
-        String normalizedIdentity = OperatorIdentity.normalize(identity);
+        String normalizedIdentity = OperatorIdentity.of(identity).value();
 
         Map<String, IFlowOperator> operatorCaches = this.getCache();
 

@@ -396,18 +396,18 @@ public class FlowRecord {
         this.processId = FlowIDGeneratorGatewayContext.getInstance().generateProcessId();
         this.createOperatorId = flowSession.getCreatedOperator().getUserId();
         this.createOperatorName = flowSession.getCreatedOperator().getName();
-        this.createOperatorIdentity = OperatorIdentity.of(flowSession.getCreatedOperator());
+        this.createOperatorIdentity = OperatorIdentity.of(flowSession.getCreatedOperator()).value();
         // 身份字段统一以空串兜底，避免出现 null 与空串两种「默认身份」表达
-        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT;
-        this.interferedOperatorIdentity = OperatorIdentity.DEFAULT;
-        this.handleOperatorIdentity = OperatorIdentity.DEFAULT;
+        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT.value();
+        this.interferedOperatorIdentity = OperatorIdentity.DEFAULT.value();
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT.value();
         // 是否转交之后的人来审批的判断
         if (currentOperator.equals(sourceOperator)) {
             this.forwardOperatorId = 0;
         } else {
             this.forwardOperatorId = sourceOperator.getUserId();
             this.forwardOperatorName = sourceOperator.getName();
-            this.forwardOperatorIdentity = OperatorIdentity.of(sourceOperator);
+            this.forwardOperatorIdentity = OperatorIdentity.of(sourceOperator).value();
         }
         this.recordState = SATE_RECORD_TODO;
         this.actionId = action.id();
@@ -416,11 +416,11 @@ public class FlowRecord {
 
         this.currentOperatorId = currentOperator.getUserId();
         this.currentOperatorName = currentOperator.getName();
-        this.currentOperatorIdentity = OperatorIdentity.of(currentOperator);
+        this.currentOperatorIdentity = OperatorIdentity.of(currentOperator).value();
 
         this.submitOperatorId = flowSession.getSubmitOperatorId();
         this.submitOperatorName = flowSession.getSubmitOperatorName();
-        this.submitOperatorIdentity = OperatorIdentity.of(flowSession.getSubmitOperator());
+        this.submitOperatorIdentity = OperatorIdentity.of(flowSession.getSubmitOperator()).value();
 
         this.advice = flowSession.getAdvice().getAdvice();
         this.signKey = flowSession.getAdvice().getSignKey();
@@ -668,7 +668,7 @@ public class FlowRecord {
         if (!OperatorIdentityContext.getInstance().matches(currentOperator, currentOperatorKey())) {
             this.interferedOperatorId = flowSession.getCurrentOperator().getUserId();
             this.interferedOperatorName = flowSession.getCurrentOperator().getName();
-            this.interferedOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator());
+            this.interferedOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator()).value();
         }
 
         if (flowAdvice != null) {
@@ -696,7 +696,7 @@ public class FlowRecord {
         }
         this.handleOperatorId = operator.getUserId();
         this.handleOperatorName = operator.getName();
-        this.handleOperatorIdentity = OperatorIdentity.of(operator);
+        this.handleOperatorIdentity = OperatorIdentity.of(operator).value();
     }
 
     public void clearNotify(){
@@ -707,7 +707,7 @@ public class FlowRecord {
         this.notify = true;
         this.forwardOperatorId = 0;
         // 转交身份必须同步清零，否则身份会残留在记录上，被后续复用带出错误的参与人身份（issue #288 衍生 / #294）
-        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT;
+        this.forwardOperatorIdentity = OperatorIdentity.DEFAULT.value();
     }
 
 
@@ -828,7 +828,7 @@ public class FlowRecord {
         FlowRecord flowRecord = new FlowRecord(flowSession, 0);
         flowRecord.currentOperatorId = flowSession.getCurrentOperator().getUserId();
         flowRecord.currentOperatorName = flowSession.getCurrentOperator().getName();
-        flowRecord.currentOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator());
+        flowRecord.currentOperatorIdentity = OperatorIdentity.of(flowSession.getCurrentOperator()).value();
         return flowRecord;
     }
 
@@ -880,7 +880,7 @@ public class FlowRecord {
     public void clearHandleOperator() {
         this.handleOperatorId = 0;
         this.handleOperatorName = null;
-        this.handleOperatorIdentity = OperatorIdentity.DEFAULT;
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT.value();
     }
 
     /**

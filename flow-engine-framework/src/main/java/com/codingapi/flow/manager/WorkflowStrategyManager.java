@@ -54,7 +54,7 @@ public class WorkflowStrategyManager {
      * @param recordOperatorId 记录操作者id
      */
     public void verifyOperator(IFlowOperator currentOperator, long recordOperatorId) {
-        this.verifyOperator(currentOperator, recordOperatorId, OperatorIdentity.DEFAULT);
+        this.verifyOperator(currentOperator, recordOperatorId, OperatorIdentity.DEFAULT.value());
     }
 
     /**

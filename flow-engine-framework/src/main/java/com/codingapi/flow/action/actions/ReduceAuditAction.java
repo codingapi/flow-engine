@@ -173,7 +173,7 @@ public class ReduceAuditAction extends BaseAction {
         List<FlowRecord> targetRecords = new ArrayList<>();
         for (IFlowOperator target : targets) {
             long targetOperatorId = target.getUserId();
-            String targetOperatorIdentity = OperatorIdentity.of(target);
+            String targetOperatorIdentity = OperatorIdentity.of(target).value();
             // 自己不能被自己减签：按身份匹配策略判断（USER_ONLY 下同人换身份仍视为自己）
             if (OperatorIdentityContext.getInstance()
                     .matches(OperatorKey.of(target), currentRecord.currentOperatorKey())) {

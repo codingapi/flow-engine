@@ -41,7 +41,7 @@ public interface IFlowOperator extends IUser {
      * @see OperatorIdentity
      */
     default String getIdentity() {
-        return OperatorIdentity.DEFAULT;
+        return OperatorIdentity.DEFAULT.value();
     }
 
 

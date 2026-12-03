@@ -14,7 +14,7 @@ import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentityGuard;
+import com.codingapi.flow.diagnostic.OperatorIdentityWarnLog;
 import com.codingapi.flow.operator.OperatorSelections;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
@@ -62,7 +62,7 @@ public class FlowCreateService {
         // 验证当前用户（按请求声明的身份加载，同一人不同身份是不同参与人）
         IFlowOperator currentOperator = flowOperatorGateway.get(request.getOperatorId(), request.getOperatorIdentity());
         // 发起入口同样要检查身份是否真的生效：下游未覆盖带身份的取人方法时身份会被静默丢弃（issue #288 评审修复）
-        OperatorIdentityGuard.check(request.getOperatorId(), request.getOperatorIdentity(), currentOperator);
+        OperatorIdentityWarnLog.getInstance().warnOnce(request.getOperatorId(), request.getOperatorIdentity(), currentOperator);
         if (!workflow.matchCreatedOperator(currentOperator)) {
             throw FlowPermissionException.accessDenied("create workflow");
         }

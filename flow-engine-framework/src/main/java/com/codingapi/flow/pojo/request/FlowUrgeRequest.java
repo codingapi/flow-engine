@@ -32,7 +32,7 @@ public class FlowUrgeRequest {
      * 兼容历史调用的双参构造（默认身份）
      */
     public FlowUrgeRequest(long recordId, long operatorId) {
-        this(recordId, operatorId, OperatorIdentity.DEFAULT);
+        this(recordId, operatorId, OperatorIdentity.DEFAULT.value());
     }
 
     public void verify() {

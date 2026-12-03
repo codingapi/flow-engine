@@ -30,11 +30,11 @@ public class FlowOperatorGatewayImpl implements FlowOperatorGateway {
      */
     @Override
     public IFlowOperator get(long id, String identity) {
-        if (OperatorIdentity.isDefault(identity)) {
+        if (OperatorIdentity.of(identity).isDefault()) {
             return get(id);
         }
         User user = userRepository.getUserById(id);
-        return user == null ? null : user.withIdentity(OperatorIdentity.normalize(identity));
+        return user == null ? null : user.withIdentity(OperatorIdentity.of(identity).value());
     }
 
     @Override
@@ -53,10 +53,10 @@ public class FlowOperatorGatewayImpl implements FlowOperatorGateway {
      */
     @Override
     public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
-        if (OperatorIdentity.isDefault(identity)) {
+        if (OperatorIdentity.of(identity).isDefault()) {
             return findByIds(ids);
         }
-        String normalized = OperatorIdentity.normalize(identity);
+        String normalized = OperatorIdentity.of(identity).value();
         return userRepository.findUserByIdIn(ids)
                 .stream()
                 .map(user -> (IFlowOperator) user.withIdentity(normalized))

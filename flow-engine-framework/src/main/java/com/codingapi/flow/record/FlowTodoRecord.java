@@ -163,9 +163,9 @@ public class FlowTodoRecord {
         this.createTime = flowRecord.getCreateTime();
         this.createOperatorId = flowRecord.getCreateOperatorId();
         this.createOperatorName = flowRecord.getCreateOperatorName();
-        this.currentOperatorIdentity = OperatorIdentity.normalize(flowRecord.getCurrentOperatorIdentity());
-        this.submitOperatorIdentity = OperatorIdentity.normalize(flowRecord.getSubmitOperatorIdentity());
-        this.createOperatorIdentity = OperatorIdentity.normalize(flowRecord.getCreateOperatorIdentity());
+        this.currentOperatorIdentity = OperatorIdentity.of(flowRecord.getCurrentOperatorIdentity()).value();
+        this.submitOperatorIdentity = OperatorIdentity.of(flowRecord.getSubmitOperatorIdentity()).value();
+        this.createOperatorIdentity = OperatorIdentity.of(flowRecord.getCreateOperatorIdentity()).value();
         this.todoKey = flowRecord.getTodoKey();
         this.mergeable = flowRecord.isMergeable();
         this.recordId = flowRecord.getId();
