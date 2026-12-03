@@ -2,6 +2,7 @@ package com.codingapi.flow.cache;
 
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorKey;
 import lombok.Getter;
 
 import java.util.ArrayList;
@@ -21,11 +22,6 @@ import java.util.function.Supplier;
  */
 public class FlowOperatorLocalThreadCache {
 
-    /**
-     * userId 与 identity 之间的分隔符；使用不可见控制字符，避免与业务身份标识冲突
-     */
-    private static final String KEY_SEPARATOR = "\u0001";
-
     private final ThreadLocal<Map<String, IFlowOperator>> cache;
 
     private FlowOperatorLocalThreadCache() {
@@ -36,10 +32,13 @@ public class FlowOperatorLocalThreadCache {
     private final static FlowOperatorLocalThreadCache instance = new FlowOperatorLocalThreadCache();
 
     /**
-     * 拼装缓存键，身份统一归一化，保证 {@code null} 与空串命中同一条缓存
+     * 拼装缓存键。
+     *
+     * <p>键格式由 {@link OperatorKey#key()} 唯一定义：缓存键就是参与人键，
+     * 本类不再自己声明分隔符，也不自己做归一化。
      */
     private static String cacheKey(long userId, String identity) {
-        return userId + KEY_SEPARATOR + OperatorIdentity.normalize(identity);
+        return OperatorKey.of(userId, identity).key();
     }
 
     public void clear() {
@@ -106,7 +105,7 @@ public class FlowOperatorLocalThreadCache {
         if (OperatorIdentity.isDefault(requestedIdentity)) {
             return true;
         }
-        return OperatorIdentity.same(OperatorIdentity.of(operator), requestedIdentity);
+        return OperatorKey.of(operator).identityEquals(requestedIdentity);
     }
 
     /**

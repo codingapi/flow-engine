@@ -22,8 +22,6 @@ public final class OperatorIdentityGuard {
      */
     private static final int MAX_WARN_KEYS = 256;
 
-    private static final String KEY_SEPARATOR = "\u0001";
-
     private static final Set<String> WARNED_KEYS = ConcurrentHashMap.newKeySet();
 
     private OperatorIdentityGuard() {
@@ -44,7 +42,8 @@ public final class OperatorIdentityGuard {
         if (WARNED_KEYS.size() >= MAX_WARN_KEYS) {
             return false;
         }
-        String key = operatorId + KEY_SEPARATOR + OperatorIdentity.normalize(requestedIdentity);
+        // 去重键就是参与人键，格式由 OperatorKey 唯一定义
+        String key = OperatorKey.of(operatorId, requestedIdentity).key();
         if (!WARNED_KEYS.add(key)) {
             return false;
         }

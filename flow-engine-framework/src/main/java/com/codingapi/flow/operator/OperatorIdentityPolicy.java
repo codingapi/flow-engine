@@ -4,8 +4,11 @@ package com.codingapi.flow.operator;
  * 身份匹配策略（issue #297）。
  *
  * <p>所有「当前用户能否办理/撤回/催办/减签某条流程记录」的判断都必须经过本类，
- * 禁止在业务代码里直接写 {@code userId == ... && OperatorIdentity.same(...)}，
+ * 禁止在业务代码里直接写 {@code userId == ... && identity.equals(...)}，
  * 否则会出现「能审批但不能撤回」「同人换身份被误记为干预」这类半开状态。
+ *
+ * <p>判定逻辑本身不在这里：由 {@link OperatorKey#matches(OperatorKey, OperatorIdentityMatchMode)}
+ * 回答，本类只负责「持有当前模式 + 把模式传下去」。比较逻辑只有一份定义点。
  *
  * <p>默认 {@link OperatorIdentityMatchMode#STRICT}，由 starter 在启动时按配置覆盖
  * （{@code codingapi.flow.identity.match-mode}，starter 侧默认 {@code USER_ONLY}）。
@@ -48,8 +51,8 @@ public final class OperatorIdentityPolicy {
     /**
      * 当前用户是否就是记录上的参与人（可办理该记录）。
      *
-     * @param current               当前操作者
-     * @param recordOperatorId      记录上的参与人 id
+     * @param current                当前操作者
+     * @param recordOperatorId       记录上的参与人 id
      * @param recordOperatorIdentity 记录上的参与人身份
      * @return true 表示允许办理
      */
@@ -57,14 +60,14 @@ public final class OperatorIdentityPolicy {
         if (current == null) {
             return false;
         }
-        return matches(current.getUserId(), OperatorIdentity.of(current), recordOperatorId, recordOperatorIdentity);
+        return matches(OperatorKey.of(current), OperatorKey.of(recordOperatorId, recordOperatorIdentity));
     }
 
     /**
      * 判断两个 {@code (id, identity)} 是否代表同一个参与人。
      *
-     * <p>{@link OperatorIdentityMatchMode#USER_ONLY} 下只比较 id；{@link OperatorIdentityMatchMode#STRICT}
-     * 下要求 id 与身份同时一致。
+     * <p>判定本身由 {@link OperatorKey#matches(OperatorKey, OperatorIdentityMatchMode)} 回答，
+     * 本方法只负责把「当前生效的模式」传下去，不重复实现比较逻辑。
      *
      * @param currentOperatorId       当前操作者 id
      * @param currentOperatorIdentity 当前操作者身份
@@ -76,13 +79,22 @@ public final class OperatorIdentityPolicy {
                                   String currentOperatorIdentity,
                                   long recordOperatorId,
                                   String recordOperatorIdentity) {
-        if (currentOperatorId != recordOperatorId) {
+        return matches(OperatorKey.of(currentOperatorId, currentOperatorIdentity),
+                OperatorKey.of(recordOperatorId, recordOperatorIdentity));
+    }
+
+    /**
+     * 按当前模式判定两个参与人标识是否同一参与人。
+     *
+     * @param left  参与人标识
+     * @param right 参与人标识
+     * @return true 表示同一参与人
+     */
+    public static boolean matches(OperatorKey left, OperatorKey right) {
+        if (left == null) {
             return false;
         }
-        if (matchMode == OperatorIdentityMatchMode.USER_ONLY) {
-            return true;
-        }
-        return OperatorIdentity.same(currentOperatorIdentity, recordOperatorIdentity);
+        return left.matches(right, matchMode);
     }
 
     /**
@@ -99,6 +111,6 @@ public final class OperatorIdentityPolicy {
         if (left == null || right == null) {
             return false;
         }
-        return matches(left.getUserId(), OperatorIdentity.of(left), right.getUserId(), OperatorIdentity.of(right));
+        return matches(OperatorKey.of(left), OperatorKey.of(right));
     }
 }
