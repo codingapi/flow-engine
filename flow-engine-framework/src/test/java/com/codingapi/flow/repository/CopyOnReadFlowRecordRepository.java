@@ -147,6 +147,9 @@ public class CopyOnReadFlowRecordRepository implements FlowRecordRepository {
                 record.getSubmitOperatorIdentity(),
                 record.getCurrentOperatorIdentity(),
                 record.getForwardOperatorIdentity(),
-                record.getInterferedOperatorIdentity());
+                record.getInterferedOperatorIdentity(),
+                record.getHandleOperatorId(),
+                record.getHandleOperatorName(),
+                record.getHandleOperatorIdentity());
     }
 }

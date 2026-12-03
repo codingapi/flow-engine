@@ -28,6 +28,18 @@ ALTER TABLE t_flow_record ADD COLUMN interfered_operator_identity VARCHAR(64) NU
 
 
 -- -----------------------------------------------------------------------------
+-- 1.1 流程记录表：办理人三列（issue #306）
+-- -----------------------------------------------------------------------------
+-- 背景：此前记录被办结时不写任何身份字段，current_operator_identity 保留的是「待办归属身份」，
+--       submit_operator_identity 只表示「创建该记录时的上游提交人」，最后一步办理人身份因此无处可落。
+-- 语义：handle_operator_* = 本次实际办理人的 (id, 名称, 身份)，暂存与抄送刷新不写入。
+-- 兼容：与 current_operator_identity 并存、互不覆盖；历史数据为 NULL，前端可回退到 current_operator_identity。
+ALTER TABLE t_flow_record ADD COLUMN handle_operator_id       BIGINT NULL;
+ALTER TABLE t_flow_record ADD COLUMN handle_operator_name     VARCHAR(255) NULL;
+ALTER TABLE t_flow_record ADD COLUMN handle_operator_identity VARCHAR(64) NULL;
+
+
+-- -----------------------------------------------------------------------------
 -- 2. 待办表：发起 / 提交 / 当前 三组操作者的身份
 -- -----------------------------------------------------------------------------
 ALTER TABLE t_flow_todo_record ADD COLUMN create_operator_identity  VARCHAR(64) NULL;

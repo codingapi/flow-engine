@@ -304,6 +304,25 @@ public class FlowRecord {
     private String interferedOperatorIdentity;
 
     /**
+     * 办理人Id（issue #306）
+     * <p>记录被办结时，本次实际办理人的用户 id；暂存与抄送刷新不写入。
+     */
+    private long handleOperatorId;
+
+    /**
+     * 办理人名称（issue #306）
+     */
+    private String handleOperatorName;
+
+    /**
+     * 办理人身份标识（issue #306）
+     * <p>本次办理时使用的身份，空串表示默认身份。与「待办归属身份」
+     * {@link FlowRecord#currentOperatorIdentity} 互不覆盖：办结不改变待办归属，
+     * 只额外留下「谁以什么身份办的」。
+     */
+    private String handleOperatorIdentity;
+
+    /**
      * 数据合并的依据,当开启时值为固定值，否则为随机数据
      * <p>合并依据由 {@link RecordMergeStrategy.MergeType} 决定：
      * <ul>
@@ -401,6 +420,7 @@ public class FlowRecord {
         // 身份字段统一以空串兜底，避免出现 null 与空串两种「默认身份」表达
         this.forwardOperatorIdentity = OperatorIdentity.DEFAULT;
         this.interferedOperatorIdentity = OperatorIdentity.DEFAULT;
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT;
         // 是否转交之后的人来审批的判断
         if (currentOperator.equals(sourceOperator)) {
             this.forwardOperatorId = 0;
@@ -648,6 +668,28 @@ public class FlowRecord {
         }
     }
 
+    /**
+     * 记录本次办理人（issue #306）。
+     *
+     * <p>必须由「真正办结」的动作显式调用（通过 / 拒绝 / 退回 / 转办 / 委派）。
+     * 暂存（{@link com.codingapi.flow.action.actions.SaveAction}）与抄送刷新
+     * （{@link #notifyRecord(com.codingapi.flow.session.FlowSession)}）只是刷新记录内容、
+     * 并未产生办理结果，因此不能写入，否则会把暂存人、抄送接收人误记为办理人。
+     *
+     * <p>不修改 {@link #currentOperatorId} / {@link #currentOperatorIdentity}：
+     * 待办归属身份在办结后仍需保留（见 docs/Integration/operator-identity.md §4.4）。
+     *
+     * @param operator 本次实际办理人
+     */
+    public void markHandleOperator(IFlowOperator operator) {
+        if (operator == null) {
+            return;
+        }
+        this.handleOperatorId = operator.getUserId();
+        this.handleOperatorName = operator.getName();
+        this.handleOperatorIdentity = OperatorIdentity.of(operator);
+    }
+
     public void clearNotify(){
         this.readable = false;
         this.readTime = 0;
@@ -818,6 +860,18 @@ public class FlowRecord {
         this.setAdvice(null);
         this.setSignKey(null);
         this.setActionId(null);
+        // 新记录尚未被办理，不能继承上游记录的办理人信息（issue #306）
+        this.clearHandleOperator();
+    }
+
+    /**
+     * 清空办理人信息（issue #306）。
+     * <p>记录回到「未办理」状态时调用，避免复用记录对象时把上一位办理人带到新的待办上。
+     */
+    public void clearHandleOperator() {
+        this.handleOperatorId = 0;
+        this.handleOperatorName = null;
+        this.handleOperatorIdentity = OperatorIdentity.DEFAULT;
     }
 
     /**
