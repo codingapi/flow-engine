@@ -1,6 +1,7 @@
 package com.codingapi.flow.cache;
 
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.user.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,9 +38,9 @@ class FlowOperatorLocalThreadCacheTest {
         cache.sync(department1);
         cache.sync(department2);
 
-        assertSame(department1, cache.get(1, "department1", () -> null));
-        assertSame(department2, cache.get(1, "department2", () -> null));
-        assertNotSame(cache.get(1, "department1", () -> null), cache.get(1, "department2", () -> null));
+        assertSame(department1, cache.get(OperatorKey.of(1, "department1"), () -> null));
+        assertSame(department2, cache.get(OperatorKey.of(1, "department2"), () -> null));
+        assertNotSame(cache.get(OperatorKey.of(1, "department1"), () -> null), cache.get(OperatorKey.of(1, "department2"), () -> null));
     }
 
     /**
@@ -50,8 +51,8 @@ class FlowOperatorLocalThreadCacheTest {
         User defaultUser = new User(1, "user1");
         cache.sync(defaultUser);
 
-        assertSame(defaultUser, cache.get(1, null, () -> null));
-        assertSame(defaultUser, cache.get(1, "", () -> null));
+        assertSame(defaultUser, cache.get(OperatorKey.of(1, null), () -> null));
+        assertSame(defaultUser, cache.get(OperatorKey.of(1, ""), () -> null));
         assertSame(defaultUser, cache.get(1, () -> null));
     }
 
@@ -62,24 +63,26 @@ class FlowOperatorLocalThreadCacheTest {
     void should_load_and_cache_by_requested_identity() {
         User loaded = User.withIdentity(2, "user2", "department9");
 
-        IFlowOperator operator = cache.get(2, "department9", () -> loaded);
+        IFlowOperator operator = cache.get(OperatorKey.of(2, "department9"), () -> loaded);
 
         assertSame(loaded, operator);
-        assertSame(loaded, cache.get(2, "department9", () -> null));
+        assertSame(loaded, cache.get(OperatorKey.of(2, "department9"), () -> null));
         // 另一个身份不会命中该缓存
-        assertNull(cache.get(2, "department1", () -> null));
+        assertNull(cache.get(OperatorKey.of(2, "department1"), () -> null));
     }
 
     /**
-     * 批量加载是标识无关路径：结果登记在默认身份键下，避免「审批人为空」。
+     * 默认身份批量结果只能登记默认身份键，不能误用同人员的其他身份对象。
      */
     @Test
     void should_cache_bulk_load_result_under_default_identity() {
+        User defaultUser = new User(3, "user3");
         User identityUser = User.withIdentity(3, "user3", "department1");
 
-        var list = cache.find(java.util.List.of(3L), ids -> java.util.List.of(identityUser));
+        var list = cache.find(java.util.List.of(3L), ids -> java.util.List.of(identityUser, defaultUser));
 
         assertEquals(1, list.size());
-        assertSame(identityUser, cache.get(3, () -> null));
+        assertSame(defaultUser, list.get(0));
+        assertSame(defaultUser, cache.get(3, () -> null));
     }
 }

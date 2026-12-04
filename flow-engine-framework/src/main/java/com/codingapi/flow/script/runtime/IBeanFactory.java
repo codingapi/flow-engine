@@ -2,6 +2,7 @@ package com.codingapi.flow.script.runtime;
 
 import com.codingapi.flow.context.GatewayContext;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 
 import java.util.List;
@@ -39,7 +40,7 @@ public interface IBeanFactory {
      * @return 操作者
      */
     default IFlowOperator getOperatorById(long userId, String identity) {
-        return GatewayContext.getInstance().getFlowOperator(userId, identity);
+        return GatewayContext.getInstance().getFlowOperator(OperatorKey.of(userId, identity));
     }
 
 

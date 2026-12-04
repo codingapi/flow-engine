@@ -1,18 +1,16 @@
 package com.codingapi.flow.context;
 
 import com.codingapi.flow.cache.FlowOperatorLocalThreadCache;
+import com.codingapi.flow.diagnostic.OperatorIdentityWarnLog;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.operator.IFlowOperator;
-import com.codingapi.flow.operator.OperatorIdentity;
-import com.codingapi.flow.diagnostic.OperatorIdentityWarnLog;
+import com.codingapi.flow.operator.OperatorKey;
 import lombok.Getter;
 import lombok.Setter;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 public class GatewayContext {
 
@@ -27,73 +25,53 @@ public class GatewayContext {
     private FlowOperatorGateway flowOperatorGateway;
 
     /**
-     * 按人员 id 获取操作者（默认身份）。
-     *
-     * @param userId 人员 id
-     * @return 操作者
+     * 获取默认身份操作者。
      */
     public IFlowOperator getFlowOperator(long userId) {
-        return this.getFlowOperator(userId, OperatorIdentity.DEFAULT.value());
+        return getFlowOperator(OperatorKey.ofDefault(userId));
     }
 
     /**
-     * 按人员 id 与身份获取操作者（issue #288）。
-     *
-     * <p>身份为空（{@code null}/空串）时与 {@link #getFlowOperator(long)} 完全等价，
-     * 保证存量调用链行为不变。
-     *
-     * @param userId   人员 id
-     * @param identity 身份标识
-     * @return 操作者
+     * 按参与人标识获取操作者。
      */
-    public IFlowOperator getFlowOperator(long userId, String identity) {
+    public IFlowOperator getFlowOperator(OperatorKey key) {
         IFlowOperator operator = FlowOperatorLocalThreadCache.getInstance()
-                .get(userId, identity, () -> flowOperatorGateway.get(userId, identity));
-        // 下游未覆盖带身份的取人方法时身份会被静默丢弃，这里补一条去重告警（issue #288 衍生 / #294）
-        OperatorIdentityWarnLog.getInstance().warnOnce(userId, identity, operator);
+                .get(key, () -> flowOperatorGateway.get(key));
+        OperatorIdentityWarnLog.getInstance().warnOnce(key.operatorId(), key.identity(), operator);
         return operator;
     }
 
+    /**
+     * 批量获取默认身份操作者。
+     */
     public List<IFlowOperator> findByIds(List<Long> ids) {
-        return FlowOperatorLocalThreadCache.getInstance().find(ids,(idList)-> flowOperatorGateway.findByIds(idList));
+        return findByKeys(ids.stream().map(OperatorKey::ofDefault).toList());
     }
 
     /**
-     * 按身份批量获取操作者（issue #288 衍生 / #293）。
-     *
-     * <p>整批人员使用同一个身份，结果按 {@code (id, identity)} 缓存，
-     * 避免多身份场景下同一批人员被逐条回查。
-     *
-     * @param ids      人员 id 列表
-     * @param identity 身份标识，{@code null} 与空串等价（默认身份）
-     * @return 操作者列表
+     * 按参与人标识批量获取操作者，允许同一人员对应多个身份。
      */
-    public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
-        List<IFlowOperator> operators = FlowOperatorLocalThreadCache.getInstance()
-                .find(ids, identity, (idList) -> flowOperatorGateway.findByIds(idList, identity));
-        if (OperatorIdentity.of(identity).isDefault()) {
-            return operators;
-        }
-        // 下游未覆盖带身份的批量重载时，批量结果会退化为默认身份（findByIds(ids) 的返回），
-        // 这里逐条回退到单条按身份取人：正确实现会返回带身份的副本，未实现则由 OperatorIdentityWarnLog 告警。
-        // 不做这一层兜底时，批量路径会把身份静默丢弃，且不会产生任何日志（issue #288 评审修复）。
-        Map<Long, IFlowOperator> operatorById = new HashMap<>();
-        if (operators != null) {
-            for (IFlowOperator operator : operators) {
-                operatorById.put(operator.getUserId(), operator);
-            }
-        }
-        List<IFlowOperator> result = new ArrayList<>();
-        for (Long id : new LinkedHashSet<>(ids)) {
-            IFlowOperator operator = operatorById.get(id);
-            if (operator == null || !OperatorIdentity.of(operator).same(OperatorIdentity.of(identity))) {
-                operator = this.getFlowOperator(id, identity);
-            }
-            if (operator != null) {
-                result.add(operator);
-            }
-        }
-        return result;
+    public List<IFlowOperator> findByKeys(List<OperatorKey> keys) {
+        return FlowOperatorLocalThreadCache.getInstance().find(keys, missingKeys -> {
+            List<IFlowOperator> loaded = flowOperatorGateway.findByKeys(missingKeys);
+            warnMismatchedIdentities(missingKeys, loaded);
+            return loaded;
+        });
     }
 
+    private void warnMismatchedIdentities(List<OperatorKey> keys, List<IFlowOperator> operators) {
+        if (operators == null || operators.isEmpty()) {
+            return;
+        }
+        Map<Long, List<IFlowOperator>> operatorsByUser = operators.stream()
+                .collect(Collectors.groupingBy(IFlowOperator::getUserId));
+        for (OperatorKey key : keys) {
+            List<IFlowOperator> candidates = operatorsByUser.getOrDefault(key.operatorId(), List.of());
+            IFlowOperator resolved = candidates.stream()
+                    .filter(operator -> OperatorKey.of(operator).identityEquals(key.identity()))
+                    .findFirst()
+                    .orElse(candidates.isEmpty() ? null : candidates.get(0));
+            OperatorIdentityWarnLog.getInstance().warnOnce(key.operatorId(), key.identity(), resolved);
+        }
+    }
 }

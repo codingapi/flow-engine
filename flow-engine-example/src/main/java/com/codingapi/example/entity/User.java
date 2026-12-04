@@ -42,8 +42,8 @@ public class User implements IFlowOperator {
      * 当前身份标识（issue #288）。
      *
      * <p>同一个人员可能隶属多个部门/岗位，以不同身份参与流程。身份是**运行期选择**而非用户主数据，
-     * 因此不落库（{@link Transient}）；由 {@code FlowOperatorGateway#get(id, identity)} 按身份返回
-     * 携带该标识的用户副本，示例前端通过请求参数 {@code operatorIdentity} 声明当前身份。
+     * 因此不落库（{@link Transient}）；由 {@code FlowOperatorGateway#get(OperatorKey)} 按身份返回
+     * 携带该标识的用户副本，示例前端通过请求头 {@code X-Operator-Identity} 声明当前身份。
      * 不参与 {@code equals/hashCode}，避免同一 id 的两个身份副本被判定为不同用户。
      */
     @Transient

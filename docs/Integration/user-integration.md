@@ -13,27 +13,24 @@ package com.codingapi.flow.gateway;
 
 /** 流程操作者防腐层 */
 public interface FlowOperatorGateway {
-    IFlowOperator get(long id);
+    IFlowOperator get(OperatorKey key);
 
-    /** 按 (id, identity) 取用户，default 退化为 get(id)；多身份场景需覆盖（见「多身份参与」） */
-    default IFlowOperator get(long id, String identity) {
-        return get(id);
+    List<IFlowOperator> findByKeys(List<OperatorKey> keys);
+
+    default IFlowOperator get(long id) {
+        return get(OperatorKey.ofDefault(id));
     }
 
-    List<IFlowOperator> findByIds(List<Long> ids);
-
-    /** 按 (ids, identity) 批量取用户，default 退化为 findByIds(ids)；多身份场景需一并覆盖 */
-    default List<IFlowOperator> findByIds(List<Long> ids, String identity) {
-        return findByIds(ids);
+    default List<IFlowOperator> findByIds(List<Long> ids) {
+        return findByKeys(ids.stream().map(OperatorKey::ofDefault).toList());
     }
 }
 ```
 
 引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra` 也不提供），必须由业务方提供一个 Spring Bean。
 
-> 同一人员以多个身份参与流程时（例如同时隶属两个部门），需要覆盖 `get(long, String)`；
-> 流程树、人员设定等批量路径还需要覆盖 `findByIds(List<Long>, String)`，只覆盖单条会让批量路径退化为默认身份。
-> 详见 [多身份参与](./operator-identity.md) 3.2。
+> 同一人员以多个身份参与流程时（例如同时隶属两个部门），`get(OperatorKey)` 与 `findByKeys(List<OperatorKey>)` 必须返回身份匹配的操作者。
+> 接口不再提供忽略身份的默认重载，避免下游编译通过但运行期丢失身份。迁移说明见 [多身份参与](./operator-identity.md) 3.2。
 
 ### 1.2 `IFlowOperator`（流程操作人）
 
@@ -76,17 +73,24 @@ public class GatewayContext {
     @Setter @Getter private FlowOperatorGateway flowOperatorGateway;
 
     public IFlowOperator getFlowOperator(long userId) {
-        return FlowOperatorLocalThreadCache.getInstance().get(userId, () -> flowOperatorGateway.get(userId));
+        return getFlowOperator(OperatorKey.ofDefault(userId));
+    }
+    public IFlowOperator getFlowOperator(OperatorKey key) {
+        return FlowOperatorLocalThreadCache.getInstance().get(key, () -> flowOperatorGateway.get(key));
     }
     public List<IFlowOperator> findByIds(List<Long> ids) {
-        return FlowOperatorLocalThreadCache.getInstance().find(ids, (idList) -> flowOperatorGateway.findByIds(idList));
+        return findByKeys(ids.stream().map(OperatorKey::ofDefault).toList());
+    }
+    public List<IFlowOperator> findByKeys(List<OperatorKey> keys) {
+        return FlowOperatorLocalThreadCache.getInstance().find(keys,
+                missingKeys -> flowOperatorGateway.findByKeys(missingKeys));
     }
 }
 ```
 
 - **注入方式**：`GatewayContext.getInstance().setFlowOperatorGateway(bean)`，由 starter 的 `GatewayContextRegister`（`InitializingBean`）在启动时执行。
 - **线程缓存** `FlowOperatorLocalThreadCache`（`flow-engine-framework/.../cache/FlowOperatorLocalThreadCache.java`）：`ThreadLocal<Map<...>>`，未命中时调用网关并回写；`find` 会过滤 null/<=0 的 id、去重、保序返回（保证多人审批顺序稳定）。缓存键由 `OperatorKey#key()` 生成，**含身份**。`FlowService` 每个操作入口都会 `clear()` 该缓存。
-- **带身份的读取**：`GatewayContext.getFlowOperator(userId, identity)` / `findByIds(ids, identity)` 是新增重载；批量结果身份不符时会逐条回退单条按身份回查（见 [多身份参与](./operator-identity.md) 3.2）。
+- **带身份的读取**：统一使用 `GatewayContext.getFlowOperator(OperatorKey)` / `findByKeys(List<OperatorKey>)`；批量查询支持同一人员多个身份，显式非默认身份不一致的结果不会入库缓存（见 [多身份参与](./operator-identity.md) 3.2）。
 
 ## 3. 集成示例（完整可运行）
 
@@ -161,10 +165,16 @@ package com.codingapi.example.gateway.impl;
 import com.codingapi.example.repository.UserRepository;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorKey;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 @AllArgsConstructor
@@ -173,15 +183,29 @@ public class FlowOperatorGatewayImpl implements FlowOperatorGateway {
     private final UserRepository userRepository;
 
     @Override
-    public IFlowOperator get(long id) {
-        return userRepository.getUserById(id);
+    public IFlowOperator get(OperatorKey key) {
+        User user = userRepository.getUserById(key.operatorId());
+        if (user == null || OperatorIdentity.of(key.identity()).isDefault()) {
+            return user;
+        }
+        return user.withIdentity(key.identity());
     }
 
     @Override
-    public List<IFlowOperator> findByIds(List<Long> ids) {
-        return userRepository.findUserByIdIn(ids).stream()
-                .map(user -> (IFlowOperator) user)
-                .toList();
+    public List<IFlowOperator> findByKeys(List<OperatorKey> keys) {
+        List<Long> ids = keys.stream().map(OperatorKey::operatorId).distinct().toList();
+        Map<Long, User> users = userRepository.findUserByIdIn(ids).stream()
+                .collect(Collectors.toMap(User::getUserId, Function.identity()));
+        List<IFlowOperator> operators = new ArrayList<>();
+        for (OperatorKey key : keys) {
+            User user = users.get(key.operatorId());
+            if (user == null) {
+                continue;
+            }
+            operators.add(OperatorIdentity.of(key.identity()).isDefault()
+                    ? user : user.withIdentity(key.identity()));
+        }
+        return operators;
     }
 }
 ```

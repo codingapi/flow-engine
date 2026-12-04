@@ -7,6 +7,7 @@ import com.codingapi.flow.exception.FlowPermissionException;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.mock.MockRepositoryHolder;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowForceSyncRequest;
 import com.codingapi.flow.pojo.response.FlowForceSyncResult;
 import com.codingapi.flow.record.FlowRecord;
@@ -62,7 +63,8 @@ public class FlowForceSyncService {
         // 最新设计必须通过校验，避免把不合法的设计同步给运行实例
         latestWorkflow.verify();
 
-        IFlowOperator operator = repositoryHolder.getOperatorById(request.getOperatorId(), request.getOperatorIdentity());
+        IFlowOperator operator = repositoryHolder.getOperatorByKey(
+                OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         if (operator == null) {
             throw FlowNotFoundException.operator(request.getOperatorId());
         }

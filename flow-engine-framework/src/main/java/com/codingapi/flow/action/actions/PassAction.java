@@ -17,6 +17,7 @@ import com.codingapi.flow.node.nodes.ConditionNode;
 import com.codingapi.flow.node.nodes.ManualNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.response.ActionResponse;
 import com.codingapi.flow.pojo.response.NodeOption;
 import com.codingapi.flow.record.FlowRecord;
@@ -205,8 +206,8 @@ public class PassAction extends BaseAction {
 
         // 是否转交审批人的流程
         if (isFinish && currentRecord.isForward()) {
-            IFlowOperator forwardOperator = repositoryHolder.getOperatorById(
-                    currentRecord.getForwardOperatorId(), currentRecord.getForwardOperatorIdentity());
+            IFlowOperator forwardOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                    currentRecord.getForwardOperatorId(), currentRecord.getForwardOperatorIdentity()));
             FlowRecord notifyRecord = currentRecord.create(flowSession.updateSession(forwardOperator));
             notifyRecord.notifyRecord(flowSession.updateSession(forwardOperator));
             // 如果不存储这个记录，若下一流程是结束流程时，无法更新流程状态为结束状态。
@@ -218,8 +219,8 @@ public class PassAction extends BaseAction {
         // 多人审批时其他待办可能尚未完成，若只在 isFinish 时返回，委派记录会永久滞留（issue #239）
         if (currentRecord.isDelegate()) {
             FlowRecord delegateRecord = repositoryHolder.getRecordById(currentRecord.getDelegateId());
-            IFlowOperator delegateOperator = repositoryHolder.getOperatorById(
-                    delegateRecord.getCurrentOperatorId(), delegateRecord.getCurrentOperatorIdentity());
+            IFlowOperator delegateOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                    delegateRecord.getCurrentOperatorId(), delegateRecord.getCurrentOperatorIdentity()));
             FlowRecord rebackRecord = delegateRecord.create(flowSession.updateSession(delegateOperator));
             // 返回记录同样归属原委托记录的节点实例与审批槽位（issue #239）
             rebackRecord.inheritNodeInstance(delegateRecord);

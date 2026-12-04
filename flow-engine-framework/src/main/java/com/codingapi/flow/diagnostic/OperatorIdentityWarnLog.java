@@ -11,9 +11,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 身份透传效果告警（issue #288 衍生 / #294 / #311 P5）。
  *
- * <p>框架通过 {@code default} 方法为身份能力提供向后兼容的退化实现，当下游没有覆盖带身份的取人方法时，
- * 身份会被静默丢弃：请求里带的是「部门A」，落库却变成默认身份，前端按身份查待办会得到空列表，
- * 且没有任何异常或日志。这类问题在集成阶段极难定位，因此补一条运行期告警。
+ * <p>网关按 {@code OperatorKey} 查询时，如果下游返回了身份不一致的操作者，身份会被静默丢弃：
+ * 请求里带的是「部门A」，落库却变成默认身份，前端按身份查待办会得到空列表。
+ * 这类问题在集成阶段极难定位，因此补一条运行期告警。
  *
  * <p>它是<b>可观测性</b>组件，不是领域类型，因此位于 {@code diagnostic} 包，不参与任何业务判定。
  *
@@ -61,7 +61,7 @@ public final class OperatorIdentityWarnLog {
             return false;
         }
         log.warn("流程操作者身份未生效：人员[{}] 请求身份[{}]，但回查到的操作者身份为空。"
-                        + "请确认下游已覆盖 FlowOperatorGateway#get(id, identity) 与 IRepositoryHolder#getOperatorById(id, identity)，"
+                        + "请确认下游 FlowOperatorGateway#get(OperatorKey) / findByKeys(List) 返回了身份匹配的操作者，"
                         + "否则同一人员的多身份将全部退化为默认身份（issue #288）。",
                 operatorId, OperatorIdentity.of(requestedIdentity).value());
         return true;

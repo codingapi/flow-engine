@@ -1,22 +1,22 @@
 package com.codingapi.flow.script.operator;
 
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.session.IRepositoryHolder;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 待回查的参与人集合（issue #303 / #311 P4）。
  *
  * <p>负责「一批 {@link OperatorKey} → 一批 {@link IFlowOperator}」的回查：
- * 先按身份分组，再一次批量查询，避免逐个回查造成 N+1；回查结果以
+ * 将完整列表一次性批量查询，避免逐个回查造成 N+1；回查结果以
  * {@link OperatorKey#key()} 为键建立索引，供调用方按原顺序还原。
  *
  * <p>它替代了原先散在解析器里的 {@code batchResolve(...)} 私有函数：
@@ -45,7 +45,7 @@ final class PendingOperators {
     }
 
     /**
-     * 按身份分组批量回查。
+     * 一次性批量回查完整的参与人标识列表。
      *
      * @return 参与人索引，键为 {@link OperatorKey#key()}
      */
@@ -53,22 +53,26 @@ final class PendingOperators {
         if (keys.isEmpty()) {
             return Map.of();
         }
-        Map<String, List<Long>> operatorIdsByIdentity = new LinkedHashMap<>();
-        for (OperatorKey key : keys) {
-            operatorIdsByIdentity
-                    .computeIfAbsent(key.identity(), identity -> new ArrayList<>())
-                    .add(key.operatorId());
+        List<IFlowOperator> operators = repositoryHolder.findOperatorsByKeys(List.copyOf(keys));
+        if (operators == null) {
+            return Map.of();
         }
+        Map<Long, List<IFlowOperator>> operatorsByUser = operators.stream()
+                .collect(Collectors.groupingBy(IFlowOperator::getUserId));
         Map<String, IFlowOperator> resolved = new HashMap<>();
-        operatorIdsByIdentity.forEach((identity, operatorIds) -> {
-            List<IFlowOperator> operators = repositoryHolder.findOperatorByIds(operatorIds, identity);
-            if (operators == null) {
-                return;
+        for (OperatorKey requestedKey : keys) {
+            List<IFlowOperator> candidates = operatorsByUser.getOrDefault(requestedKey.operatorId(), List.of());
+            IFlowOperator matched = candidates.stream()
+                    .filter(operator -> OperatorKey.of(operator).identityEquals(requestedKey.identity()))
+                    .findFirst()
+                    .orElse(null);
+            if (matched == null && OperatorIdentity.of(requestedKey.identity()).isDefault() && !candidates.isEmpty()) {
+                matched = candidates.get(0);
             }
-            for (IFlowOperator operator : operators) {
-                resolved.put(OperatorKey.of(operator.getUserId(), identity).key(), operator);
+            if (matched != null) {
+                resolved.put(requestedKey.key(), matched);
             }
-        });
+        }
         return resolved;
     }
 }

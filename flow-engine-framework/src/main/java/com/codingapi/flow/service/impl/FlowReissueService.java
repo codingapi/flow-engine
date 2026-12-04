@@ -85,7 +85,8 @@ public class FlowReissueService {
             throw FlowNotFoundException.record(request.getSourceRecordId());
         }
 
-        IFlowOperator operator = repositoryHolder.getOperatorById(request.getOperatorId(), request.getOperatorIdentity());
+        IFlowOperator operator = repositoryHolder.getOperatorByKey(
+                OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         if (operator == null) {
             throw FlowNotFoundException.operator(request.getOperatorId());
         }
@@ -105,7 +106,8 @@ public class FlowReissueService {
 
         // 新流程沿用源流程的发起人，二次发起后的待办回到发起人，由发起人调整数据后重新提交
         long initiatorId = sourceRecord.getCreateOperatorId();
-        if (repositoryHolder.getOperatorById(initiatorId, sourceRecord.getCreateOperatorIdentity()) == null) {
+        if (repositoryHolder.getOperatorByKey(
+                OperatorKey.of(initiatorId, sourceRecord.getCreateOperatorIdentity())) == null) {
             throw FlowNotFoundException.operator(initiatorId);
         }
 
