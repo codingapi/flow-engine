@@ -74,23 +74,13 @@ public class MockRepositoryHolder implements IRepositoryHolder {
     public FlowOperatorGateway getFlowOperatorGateway() {
         return new FlowOperatorGateway() {
             @Override
-            public IFlowOperator get(long id) {
-                return GatewayContext.getInstance().getFlowOperator(id);
+            public IFlowOperator get(OperatorKey key) {
+                return GatewayContext.getInstance().getFlowOperator(key);
             }
 
             @Override
-            public IFlowOperator get(long id, String identity) {
-                return GatewayContext.getInstance().getFlowOperator(id, identity);
-            }
-
-            @Override
-            public List<IFlowOperator> findByIds(List<Long> ids) {
-                return GatewayContext.getInstance().findByIds(ids);
-            }
-
-            @Override
-            public List<IFlowOperator> findByIds(List<Long> ids, String identity) {
-                return GatewayContext.getInstance().findByIds(ids, identity);
+            public List<IFlowOperator> findByKeys(List<OperatorKey> keys) {
+                return GatewayContext.getInstance().findByKeys(keys);
             }
         };
     }
@@ -116,23 +106,13 @@ public class MockRepositoryHolder implements IRepositoryHolder {
     }
 
     @Override
-    public List<IFlowOperator> findOperatorByIds(List<Long> ids) {
-        return this.flowOperatorGateway.findByIds(ids);
+    public List<IFlowOperator> findOperatorsByKeys(List<OperatorKey> keys) {
+        return this.flowOperatorGateway.findByKeys(keys);
     }
 
     @Override
-    public List<IFlowOperator> findOperatorByIds(List<Long> ids, String identity) {
-        return this.flowOperatorGateway.findByIds(ids, identity);
-    }
-
-    @Override
-    public IFlowOperator getOperatorById(long id) {
-        return this.flowOperatorGateway.get(id);
-    }
-
-    @Override
-    public IFlowOperator getOperatorById(long id, String identity) {
-        return this.flowOperatorGateway.get(id, identity);
+    public IFlowOperator getOperatorByKey(OperatorKey key) {
+        return this.flowOperatorGateway.get(key);
     }
 
     @Override

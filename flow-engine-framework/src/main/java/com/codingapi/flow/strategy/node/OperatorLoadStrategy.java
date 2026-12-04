@@ -77,7 +77,7 @@ public class OperatorLoadStrategy extends BaseStrategy {
     /**
      * 按 {@code (人员id, 身份)} 加载已分配的操作人（issue #288 衍生 / #292）。
      *
-     * <p>回查逻辑统一由 {@link OperatorScriptResultResolver} 提供：按身份分组批量回查，
+     * <p>回查逻辑统一由 {@link OperatorScriptResultResolver} 提供：完整参与人列表一次批量回查，
      * 返回顺序与分配顺序一致，保证多人审批的执行顺序稳定。
      */
     private List<IFlowOperator> loadAssignedOperators(IRepositoryHolder repositoryHolder,

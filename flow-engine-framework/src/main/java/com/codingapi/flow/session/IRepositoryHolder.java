@@ -80,49 +80,33 @@ public interface IRepositoryHolder {
     FlowRecord getRecordById(long recordId);
 
     /**
-     * 获取流程操作人
+     * 按参与人标识获取流程操作人。
      *
-     * @param ids 流程人Id
+     * @param key 参与人标识
      * @return 流程操作人
      */
-    List<IFlowOperator> findOperatorByIds(List<Long> ids);
-
-
-    /**
-     * 获取流程操作人（默认身份）
-     *
-     * @param id 人员id
-     * @return 流程操作人
-     */
-    IFlowOperator getOperatorById(long id);
+    IFlowOperator getOperatorByKey(OperatorKey key);
 
     /**
-     * 按身份获取流程操作人（issue #288）
+     * 按参与人标识批量获取流程操作人，允许同一人员对应多个身份。
      *
-     * <p>同一个人员可能以不同身份参与流程，按记录回查操作者时必须带上记录里的身份，
-     * 否则同一 id 的不同身份会拿到同一个操作者实例。
-     * 默认实现忽略身份、退化为 {@link #getOperatorById(long)}，下游存量实现无需改动。
-     *
-     * @param id       人员id
-     * @param identity 身份标识，{@code null} 与空串等价（默认身份）
-     * @return 流程操作人
+     * @param keys 参与人标识列表
+     * @return 流程操作人列表
      */
-    default IFlowOperator getOperatorById(long id, String identity) {
-        return getOperatorById(id);
+    List<IFlowOperator> findOperatorsByKeys(List<OperatorKey> keys);
+
+    /**
+     * 获取默认身份流程操作人。
+     */
+    default IFlowOperator getOperatorById(long id) {
+        return getOperatorByKey(OperatorKey.ofDefault(id));
     }
 
     /**
-     * 按统一身份批量获取流程操作人（issue #288 衍生 / #293）。
-     *
-     * <p>用于一批人员以同一身份参与流程的场景，避免逐条回查。
-     * 默认实现忽略身份、退化为 {@link #findOperatorByIds(List)}，下游存量实现无需改动。
-     *
-     * @param ids      人员 id 列表
-     * @param identity 身份标识，{@code null} 与空串等价（默认身份）
-     * @return 流程操作人列表
+     * 批量获取默认身份流程操作人。
      */
-    default List<IFlowOperator> findOperatorByIds(List<Long> ids, String identity) {
-        return findOperatorByIds(ids);
+    default List<IFlowOperator> findOperatorByIds(List<Long> ids) {
+        return findOperatorsByKeys(ids.stream().map(OperatorKey::ofDefault).toList());
     }
 
 

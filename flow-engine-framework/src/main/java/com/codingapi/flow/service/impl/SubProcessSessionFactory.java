@@ -8,6 +8,7 @@ import com.codingapi.flow.exception.FlowNotFoundException;
 import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.service.WorkflowService;
 import com.codingapi.flow.session.FlowAdvice;
@@ -60,12 +61,12 @@ public class SubProcessSessionFactory {
         if (action == null && parentRecord.isAutoDone()) {
             action = sourceNode.actionManager().getAction(PassAction.class);
         }
-        IFlowOperator currentOperator = repositoryHolder.getOperatorById(
-                parentRecord.getCurrentOperatorId(), parentRecord.getCurrentOperatorIdentity());
-        IFlowOperator createdOperator = repositoryHolder.getOperatorById(
-                parentRecord.getCreateOperatorId(), parentRecord.getCreateOperatorIdentity());
-        IFlowOperator submitOperator = repositoryHolder.getOperatorById(
-                parentRecord.getSubmitOperatorId(), parentRecord.getSubmitOperatorIdentity());
+        IFlowOperator currentOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                parentRecord.getCurrentOperatorId(), parentRecord.getCurrentOperatorIdentity()));
+        IFlowOperator createdOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                parentRecord.getCreateOperatorId(), parentRecord.getCreateOperatorIdentity()));
+        IFlowOperator submitOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                parentRecord.getSubmitOperatorId(), parentRecord.getSubmitOperatorIdentity()));
         FormData formData = new FormData(workflow.getForm());
         formData.reset(parentRecord.getFormData());
         FlowAdvice advice = parentRecord.toAdvice(workflow);

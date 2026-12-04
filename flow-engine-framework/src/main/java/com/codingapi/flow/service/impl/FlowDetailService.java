@@ -8,6 +8,7 @@ import com.codingapi.flow.form.FormData;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.node.helper.BackNodeHelper;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowDetailRequest;
 import com.codingapi.flow.pojo.response.FlowContent;
 import com.codingapi.flow.pojo.response.NodeOption;
@@ -37,7 +38,8 @@ public class FlowDetailService {
 
     public FlowDetailService(FlowDetailRequest request, IRepositoryHolder repositoryHolder) {
         this.request = request;
-        this.currentOperator = repositoryHolder.getOperatorById(request.getOperatorId(), request.getOperatorIdentity());
+        this.currentOperator = repositoryHolder.getOperatorByKey(
+                OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         this.flowRecordService = repositoryHolder.getFlowRecordService();
         this.workflowService = repositoryHolder.getWorkflowService();
         this.repositoryHolder = repositoryHolder;
@@ -74,11 +76,11 @@ public class FlowDetailService {
                 repositoryHolder.saveRecord(flowRecord);
             }
 
-            IFlowOperator createOperator = repositoryHolder.getOperatorById(
-                    flowRecord.getCreateOperatorId(), flowRecord.getCreateOperatorIdentity());
+            IFlowOperator createOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                    flowRecord.getCreateOperatorId(), flowRecord.getCreateOperatorIdentity()));
 
-            IFlowOperator submitOperator = repositoryHolder.getOperatorById(
-                    flowRecord.getSubmitOperatorId(), flowRecord.getSubmitOperatorIdentity());
+            IFlowOperator submitOperator = repositoryHolder.getOperatorByKey(OperatorKey.of(
+                    flowRecord.getSubmitOperatorId(), flowRecord.getSubmitOperatorIdentity()));
 
             FlowForm flowForm = workflow.getForm();
             FormData formData = new FormData(flowForm);

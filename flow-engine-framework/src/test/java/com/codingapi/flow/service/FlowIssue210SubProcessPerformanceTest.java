@@ -16,6 +16,7 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.node.nodes.SubProcessNode;
 import com.codingapi.flow.operator.IFlowOperator;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.pojo.request.FlowActionRequest;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
@@ -167,18 +168,18 @@ class FlowIssue210SubProcessPerformanceTest {
         }
 
         @Override
-        public IFlowOperator get(long id) {
+        public IFlowOperator get(OperatorKey key) {
             sleep();
             getCalls++;
-            return delegate.get(id);
+            return delegate.get(key);
         }
 
         @Override
-        public List<IFlowOperator> findByIds(List<Long> ids) {
+        public List<IFlowOperator> findByKeys(List<OperatorKey> keys) {
             sleep();
             findCalls++;
-            totalIds += ids.size();
-            return delegate.findByIds(ids);
+            totalIds += keys.size();
+            return delegate.findByKeys(keys);
         }
 
         private void sleep() {

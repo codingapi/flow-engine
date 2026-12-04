@@ -196,17 +196,17 @@ class OperatorScriptResultResolverTest {
     }
 
     /**
-     * 批量回查按身份分组执行，避免逐个回查（N+1）
+     * 混合身份的一次解析只发一次批量回查，避免逐个回查（N+1）
      */
     @Test
-    void should_query_in_batches_grouped_by_identity() {
+    void should_query_mixed_identities_in_one_batch() {
         resolve(countingHolder.proxy(), List.of(
                 OperatorKey.of(1, "department1"),
                 OperatorKey.of(2, "department1"),
                 OperatorKey.of(1, "department2"),
                 2L));
 
-        assertEquals(3, countingHolder.batchQueryCount);
+        assertEquals(1, countingHolder.batchQueryCount);
         assertEquals(0, countingHolder.singleQueryCount);
     }
 
@@ -218,7 +218,7 @@ class OperatorScriptResultResolverTest {
     }
 
     /**
-     * 统计回查次数的仓储代理，用于断言「对象形态不回查」与「按身份分组批量回查」
+     * 统计回查次数的仓储代理，用于断言「对象形态不回查」与「混合身份一次批量回查」
      */
     private static final class CountingRepositoryHolder {
 
@@ -236,8 +236,8 @@ class OperatorScriptResultResolverTest {
                     new Class[]{IRepositoryHolder.class},
                     (proxy, method, args) -> {
                         switch (method.getName()) {
-                            case "findOperatorByIds" -> batchQueryCount++;
-                            case "getOperatorById" -> singleQueryCount++;
+                            case "findOperatorsByKeys" -> batchQueryCount++;
+                            case "getOperatorByKey" -> singleQueryCount++;
                             default -> {
                             }
                         }
