@@ -79,7 +79,7 @@ public class FlowUrgeService {
         }
 
         IFlowOperator currentOperator = flowOperatorGateway.get(
-                currentRecord.getCurrentOperatorId(), request.getOperatorIdentity());
+                OperatorKey.of(currentRecord.getCurrentOperatorId(), request.getOperatorIdentity()));
 
         List<FlowRecord> todoRecords = flowRecordService.findFlowRecordTodoRecords(currentRecord.getProcessId());
         // 保存催办记录

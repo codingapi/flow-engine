@@ -181,7 +181,8 @@ public class FlowSubProcessResetService {
         }
 
         boolean mock = repositoryHolder instanceof MockRepositoryHolder;
-        IFlowOperator resetOperator = repositoryHolder.getOperatorById(request.getOperatorId(), request.getOperatorIdentity());
+        IFlowOperator resetOperator = repositoryHolder.getOperatorByKey(
+                OperatorKey.of(request.getOperatorId(), request.getOperatorIdentity()));
         for (FlowRecord invalidatedRecord : invalidatedRecords) {
             FlowEventPublisher.push(new FlowRecordRevokeEvent(invalidatedRecord, mock));
         }

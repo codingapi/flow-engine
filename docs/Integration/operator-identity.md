@@ -71,32 +71,30 @@ public class User implements IFlowOperator {
 
 ### 3.2 让网关按身份返回操作者（关键）
 
+`FlowOperatorGateway` 以 `OperatorKey` 作为参与人查询契约，业务方必须实现：
+
+- `get(OperatorKey key)`：按人员与身份获取一个操作者；
+- `findByKeys(List<OperatorKey> keys)`：按完整参与人列表批量获取，允许同一人员对应多个身份。
+
+默认身份的 `get(long)` / `findByIds(List<Long>)` 是便捷方法，内部统一转换为 `OperatorKey.ofDefault(...)`。
+
 ```java
 @Override
-public IFlowOperator get(long id, String identity) {
-    User user = userRepository.getUserById(id);
-    if (user == null || OperatorIdentity.of(identity).isDefault()) {
+public IFlowOperator get(OperatorKey key) {
+    User user = userRepository.getUserById(key.operatorId());
+    if (user == null || OperatorIdentity.of(key.identity()).isDefault()) {
         return user;
     }
     // 必须复制：直接改写实体会污染持久化上下文 / 线程缓存，导致同一 id 的两个身份互相覆盖
-    return user.withIdentity(identity);
+    return user.withIdentity(key.identity());
 }
 ```
 
-> `get(long, String)` 在接口上是 `default` 方法，默认退化为 `get(id)`（忽略身份）。**不实现它时，请求里声明的身份不会被写入记录** —— 引擎的身份来源是操作者对象本身，而不是请求参数。多身份场景必须实现此方法。
+批量实现必须返回与请求身份一致的操作者，并按入参顺序返回；查不到的参与人跳过。`IRepositoryHolder` 同步使用 `getOperatorByKey(OperatorKey)` / `findOperatorsByKeys(List<OperatorKey>)`，不再提供拆分身份参数的默认重载。
 
-批量取人同样提供了两个 `default` 重载，用于流程树与人员设定场景（建议一并覆盖，避免同一批人按身份回查时退化为默认身份）：
-
-| 接口 | 新增方法 | 未覆盖时的行为 |
-|------|----------|----------------|
-| `FlowOperatorGateway` | `findByIds(List<Long>, String)` | 退化为 `findByIds(ids)` |
-| `IRepositoryHolder` | `findOperatorByIds(List<Long>, String)` | 退化为 `findOperatorByIds(ids)` |
-| `IRepositoryHolder` | `getOperatorById(long, String)` | 退化为 `getOperatorById(id)` |
-
-> 引擎做了两层兜底，保证「没覆盖」不会静默丢身份：
+> 身份不一致时不会静默降级：单条读取按 `(人员id, 身份)` 去重输出 WARN；显式非默认身份的批量结果不会登记线程缓存，也不会作为该参与人的查询结果返回。默认身份读取保留历史兼容行为。
 >
-> 1. **单条路径**：`GatewayContext#getFlowOperator(id, identity)`、发起（`FlowCreateService`）与审批（`FlowActionService`）三个入口都会做运行期检查——请求声明了非默认身份、但回查到的操作者身份为空时，按 `(人员id, 身份)` 去重输出一条 WARN；
-> 2. **批量路径**：`GatewayContext#findByIds(ids, identity)` 发现批量结果身份不符时，逐条回退到单条按身份取人（正确实现会返回带身份的副本，未实现则触发上面的 WARN），同时不把身份不符的对象登记进线程缓存，避免污染后续按身份的读取。
+> **升级提示**：自行实现 `FlowOperatorGateway` 的下游需要把 `get(long, String)` 迁移为 `get(OperatorKey)`，把 `findByIds(List<Long>, String)` 迁移为 `findByKeys(List<OperatorKey>)`。这是有意的源码不兼容调整，避免“编译通过但身份被丢弃”。
 
 ### 3.3 请求声明身份
 
@@ -432,8 +430,8 @@ codingapi.flow.identity.match-mode=USER_ONLY
    `identityScope=LOCKED`，此时步骤 4 才会变成「只显示当前身份下的记录」，跨身份办理也会被拒绝
    （`state.operator.notMatch`）。
 
-示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(id, identity)` /
-`findByIds(ids, identity)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。
+示例的 `User.identity` 是 `@Transient`（运行期身份，不落库），由 `FlowOperatorGateway#get(OperatorKey)` /
+`findByKeys(List)` 返回带身份的副本。真实项目把身份选项换成自己的组织模型即可。
 
 ### 5.3 常见疑问：为什么「审批人是 admin」却在自己的待办里找不到
 

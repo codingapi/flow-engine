@@ -28,7 +28,7 @@ import java.util.Map;
  *     <li><b>归一化</b>：集合 / 数组 / 单值 / {@code null} 统一为元素列表；</li>
  *     <li><b>元素化</b>：每个元素判定为 {@link OperatorScriptElement.Direct}（直接采用）
  *     或 {@link OperatorScriptElement.Pending}（按身份回查）；</li>
- *     <li><b>批量回查</b>：{@link PendingOperators} 按身份分组一次查完，再按脚本返回顺序还原。</li>
+ *     <li><b>批量回查</b>：{@link PendingOperators} 一次提交完整的参与人标识列表，再按脚本返回顺序还原。</li>
  * </ol>
  * 允许同一列表内混用三种形态；输出顺序与脚本返回一致，保证多人审批的执行顺序稳定。
  *

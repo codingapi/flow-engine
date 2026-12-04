@@ -19,6 +19,7 @@ import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.node.nodes.SubProcessNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorIdentity;
+import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowProcessNodeRequest;
 import com.codingapi.flow.pojo.response.ProcessNode;
 import com.codingapi.flow.record.FlowRecord;
@@ -104,23 +105,19 @@ public class FlowProcessNodeService {
         return !id.matches("^[0-9]+$");
     }
 
-    /**
-     * 操作者缓存键：同一人员的不同身份必须区分缓存，避免身份串味（issue #288）
-     */
-    private static String recordOperatorKey(long operatorId, String identity) {
-        return operatorId + "\u0001" + OperatorIdentity.of(identity).value();
+    private IFlowOperator loadRecordOperator(long operatorId, String identity) {
+        return loadRecordOperator(OperatorKey.of(operatorId, identity));
     }
 
-    private IFlowOperator loadRecordOperator(long operatorId, String identity) {
-        String cacheKey = recordOperatorKey(operatorId, identity);
-        IFlowOperator flowOperator = this.recordOperatorMap.get(cacheKey);
+    private IFlowOperator loadRecordOperator(OperatorKey key) {
+        IFlowOperator flowOperator = this.recordOperatorMap.get(key.key());
         if (flowOperator != null) {
             return flowOperator;
         }
 
-        flowOperator = this.repositoryHolder.getOperatorById(operatorId, identity);
+        flowOperator = this.repositoryHolder.getOperatorByKey(key);
         if (flowOperator != null) {
-            this.recordOperatorMap.put(cacheKey, flowOperator);
+            this.recordOperatorMap.put(key.key(), flowOperator);
         }
         return flowOperator;
     }
@@ -130,46 +127,50 @@ public class FlowProcessNodeService {
     }
 
     /**
-     * 按 {@code (人员id, 记录中的身份)} 分组批量加载操作者（issue #288 衍生 / #293）。
-     *
-     * <p>登记缓存时使用的身份必须与读取端 {@link #loadRecordOperator(long, String)} 一致（都取记录里的身份），
-     * 否则批量结果读不到，会退化成逐条回查网关。按身份分组后，每个身份只发一次批量请求，
-     * 多身份流程树不会产生 N+1。
+     * 一次批量加载记录中的全部参与人，同一人员的不同身份分别保留（issue #315）。
      */
     private void preloadRecordOperators(List<FlowRecord> records) {
         if (records == null || records.isEmpty()) {
             return;
         }
-        Map<String, Set<Long>> operatorIdsByIdentity = new LinkedHashMap<>();
+        Set<OperatorKey> operatorKeys = new LinkedHashSet<>();
         for (FlowRecord record : records) {
-            addOperatorRef(operatorIdsByIdentity, record.getCreateOperatorId(), record.getCreateOperatorIdentity());
-            addOperatorRef(operatorIdsByIdentity, record.getCurrentOperatorId(), record.getCurrentOperatorIdentity());
-            addOperatorRef(operatorIdsByIdentity, record.getSubmitOperatorId(), record.getSubmitOperatorIdentity());
+            addOperatorRef(operatorKeys, record.getCreateOperatorId(), record.getCreateOperatorIdentity());
+            addOperatorRef(operatorKeys, record.getCurrentOperatorId(), record.getCurrentOperatorIdentity());
+            addOperatorRef(operatorKeys, record.getSubmitOperatorId(), record.getSubmitOperatorIdentity());
         }
-        operatorIdsByIdentity.forEach((identity, operatorIds) -> {
-            List<Long> queryIds = operatorIds.stream()
-                    .filter(operatorId -> !this.recordOperatorMap.containsKey(recordOperatorKey(operatorId, identity)))
-                    .toList();
-            if (queryIds.isEmpty()) {
-                return;
-            }
-            List<IFlowOperator> operatorList = this.repositoryHolder.findOperatorByIds(queryIds, identity);
-            if (operatorList == null || operatorList.isEmpty()) {
-                return;
-            }
-            for (IFlowOperator operator : operatorList) {
-                this.recordOperatorMap.put(recordOperatorKey(operator.getUserId(), identity), operator);
-            }
-        });
-    }
-
-    private static void addOperatorRef(Map<String, Set<Long>> operatorIdsByIdentity, long operatorId, String identity) {
-        if (operatorId <= 0) {
+        List<OperatorKey> queryKeys = operatorKeys.stream()
+                .filter(key -> !this.recordOperatorMap.containsKey(key.key()))
+                .toList();
+        if (queryKeys.isEmpty()) {
             return;
         }
-        operatorIdsByIdentity
-                .computeIfAbsent(OperatorIdentity.of(identity).value(), key -> new LinkedHashSet<>())
-                .add(operatorId);
+        List<IFlowOperator> operatorList = this.repositoryHolder.findOperatorsByKeys(queryKeys);
+        if (operatorList == null || operatorList.isEmpty()) {
+            return;
+        }
+        Map<Long, List<IFlowOperator>> operatorsByUser = operatorList.stream()
+                .collect(java.util.stream.Collectors.groupingBy(IFlowOperator::getUserId));
+        for (OperatorKey key : queryKeys) {
+            List<IFlowOperator> candidates = operatorsByUser.getOrDefault(key.operatorId(), List.of());
+            IFlowOperator matched = candidates.stream()
+                    .filter(operator -> OperatorKey.of(operator).identityEquals(key.identity()))
+                    .findFirst()
+                    .orElse(null);
+            if (matched == null && OperatorIdentity.of(key.identity()).isDefault()
+                    && !candidates.isEmpty()) {
+                matched = candidates.get(0);
+            }
+            if (matched != null) {
+                this.recordOperatorMap.put(key.key(), matched);
+            }
+        }
+    }
+
+    private static void addOperatorRef(Set<OperatorKey> operatorKeys, long operatorId, String identity) {
+        if (operatorId > 0) {
+            operatorKeys.add(OperatorKey.of(operatorId, identity));
+        }
     }
 
     public List<ProcessNode> processNodes() {
@@ -715,7 +716,7 @@ public class FlowProcessNodeService {
         /**
          * 按 (userId, identity) 加载操作者，同一人的不同身份需要返回不同实例（issue #288）
          */
-        IFlowOperator getFlowOperator(long operatorId, String identity);
+        IFlowOperator getFlowOperator(OperatorKey key);
     }
 
     private static class FlowRecordOrderService {
@@ -784,8 +785,8 @@ public class FlowProcessNodeService {
             for (List<FlowRecord> group : groupList.values()) {
                 this.consumer.accept(group.stream()
                         .map(record -> new ProcessNode.FlowRecordOperator(
-                                record, flowOperatorGateway.getFlowOperator(
-                                        record.getCurrentOperatorId(), record.getCurrentOperatorIdentity())))
+                                record, flowOperatorGateway.getFlowOperator(OperatorKey.of(
+                                        record.getCurrentOperatorId(), record.getCurrentOperatorIdentity()))))
                         .toList());
                 for (FlowRecord item : group) {
                     this.fetch(item.getId());
