@@ -25,8 +25,7 @@ public class TriggerScript {
     public void execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     public static TriggerScript defaultScript() {

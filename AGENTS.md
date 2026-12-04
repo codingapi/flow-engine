@@ -13,7 +13,7 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 | `flow-engine-framework` | 核心工作流引擎框架（节点/动作/策略/脚本/服务） |
 | `flow-engine-starter` | Spring Boot 自动配置入口 |
 | `flow-engine-starter-api` | REST API 层 |
-| `flow-engine-starter-infra` | 持久化层（JPA 实体、仓储实现） |
+| `flow-engine-starter-infra` | 持久化与脚本能力（pom 聚合，下含 infra-db / infra-groovy 两个子模块） |
 | `flow-engine-starter-query` | 查询层 |
 | `flow-engine-example` | 示例应用 |
 
@@ -70,7 +70,8 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 
 - **命令操作**：`flow-engine-starter-api` — `FlowRecordController`（`/api/cmd/record`：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset / reissue）、`WorkflowController`（`/api/cmd/workflow`：流程设计 CRUD 及导入导出）与 `NodeViewJavaScriptController`（`/api/cmd/node-view`：节点视图脚本 getScript / save）
 - **查询**：`flow-engine-starter-query` — `FlowRecordQueryController`（`/api/query/record`：list / todo / done / notify）与 `WorkflowQueryController`（`/api/query/workflow`：list / options / versions）
-- **持久化**：`flow-engine-starter-infra` — JPA 实体与仓储实现（含达梦方言）
+- **持久化**：`flow-engine-starter-infra-db` — JPA 实体与仓储实现（达梦方言配置见 example）
+- **脚本能力**：`flow-engine-starter-infra-groovy` — `IScriptExecutor` 端口实现与三类脚本持久化
 
 ## 常用命令
 

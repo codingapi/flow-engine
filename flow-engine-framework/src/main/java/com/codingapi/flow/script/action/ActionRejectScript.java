@@ -28,8 +28,7 @@ public class ActionRejectScript {
     public RejectResult execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         String result = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
         return new RejectResult(result);
     }
 

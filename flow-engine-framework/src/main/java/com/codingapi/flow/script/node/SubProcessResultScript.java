@@ -24,8 +24,7 @@ public class SubProcessResultScript {
 
     public boolean execute(FlowSession session) {
         Object value = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())),
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())),
                         new GroovyScriptRequest(session));
         return Boolean.TRUE.equals(value);
     }

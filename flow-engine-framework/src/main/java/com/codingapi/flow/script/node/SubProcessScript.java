@@ -31,8 +31,7 @@ public class SubProcessScript {
         FlowRecord flowRecord = session.getCurrentRecord();
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         Object value = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
         List<FlowCreateRequest> flowCreateRequests;
         if (value instanceof FlowCreateRequest flowCreateRequest) {
             flowCreateRequests = List.of(flowCreateRequest);

@@ -23,8 +23,7 @@ public class OperatorMatchScript {
 
     public boolean execute(GroovyWorkflowRequest request) {
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**

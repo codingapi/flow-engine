@@ -1,4 +1,4 @@
-package com.codingapi.example.entity;
+package com.codingapi.flow.infra.groovy.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;

@@ -30,7 +30,9 @@ flow-engine
 ├── flow-engine-framework      # 核心流程引擎框架
 ├── flow-engine-starter        # Spring Boot 自动配置入口
 ├── flow-engine-starter-api    # REST API 层（命令操作：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset，含节点视图脚本接口）
-├── flow-engine-starter-infra  # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
+├── flow-engine-starter-infra  # 持久化与脚本能力（pom 聚合）
+│   ├── flow-engine-starter-infra-db      # JPA 实体与仓储实现（达梦方言配置见 example）
+│   └── flow-engine-starter-infra-groovy  # 脚本执行端口实现与脚本持久化
 ├── flow-engine-starter-query  # 查询层（流程记录与流程定义只读 API）
 ├── flow-engine-example        # 示例应用（H2/达梦数据库、JWT 认证、端口 8090）
 └── flow-frontend              # 前端项目（独立 Git 仓库，PC + 移动端，详见下文“前端模块架构”）
@@ -46,14 +48,14 @@ flow-engine
 | `node` | 19 种流程节点、节点工厂与节点助手 |
 | `action` | 9 种流程动作与动作工厂 |
 | `strategy` | 策略层：15 种节点策略 + 2 种工作流策略 |
-| `script` | Groovy 脚本系统：9 种节点脚本、3 种动作脚本、运行时、注册表、工厂 |
+| `script` | Groovy 脚本系统：9 种节点脚本、3 种动作脚本、运行时、注册表、工厂；执行统一经 `IScriptExecutor` 端口 |
 | `transfer` | 流程定义导入导出（旧版 Schema 兼容、脚本迁移） |
 | `service` | 业务服务层：FlowService 事务门面 + 各流程操作独立服务（创建 / 动作 / 撤销 / 删除 / 催办 / 详情 / 子流程重置等） |
 | `query` | 流程记录查询服务 |
 | `manager` | 管理器层：动作、节点、策略、操作者管理 |
 | `session` | 执行上下文：FlowSession、FlowAdvice、IRepositoryHolder |
 | `record` | 流程记录：FlowRecord、FlowTodoRecord、FlowTodoMerge |
-| `repository` | 13 个仓储接口（持久化抽象，由 infra 模块实现） |
+| `repository` | 13 个仓储接口（持久化抽象，由 infra-db 模块实现） |
 | `event` | 9 种流程事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销 / 删除 / 减签 / 子流程重置 |
 | `exception` | 框架异常体系：异常基类 + 6 种具体异常（验证 / 未找到 / 状态 / 权限 / 执行 / 导入导出） |
 | `form` | 表单系统：字段定义、数据校验、字段权限、值转换 |

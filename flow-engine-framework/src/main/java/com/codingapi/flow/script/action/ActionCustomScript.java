@@ -31,8 +31,7 @@ public class ActionCustomScript {
     public String getTriggerType(){
         if(script!=null){
             String scriptData = FlowScriptRuntimeContext.getInstance()
-                    .getGroovyScript(script)
-                    .getScript();
+                    .getScript(script);
 
             String returnData = GroovyScriptUtils.getReturnScript(scriptData);
             if(StringUtils.hasText(returnData)){
@@ -48,8 +47,7 @@ public class ActionCustomScript {
     public String execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**

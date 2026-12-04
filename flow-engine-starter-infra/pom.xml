@@ -11,44 +11,13 @@
 
     <name>flow-engine-starter-infra</name>
     <artifactId>flow-engine-starter-infra</artifactId>
+    <packaging>pom</packaging>
 
-    <properties>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    </properties>
+    <description>持久化与脚本能力的实现集合（issue #316）</description>
 
-    <dependencies>
-
-        <dependency>
-            <groupId>com.codingapi.flow</groupId>
-            <artifactId>flow-engine-framework</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.codingapi.springboot</groupId>
-            <artifactId>springboot-starter-data-fast</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.projectlombok</groupId>
-            <artifactId>lombok</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-    </dependencies>
+    <modules>
+        <module>flow-engine-starter-infra-db</module>
+        <module>flow-engine-starter-infra-groovy</module>
+    </modules>
 
 </project>

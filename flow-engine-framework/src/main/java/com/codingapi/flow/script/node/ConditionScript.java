@@ -22,8 +22,7 @@ public class ConditionScript {
     public boolean execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     public static ConditionScript defaultScript() {
