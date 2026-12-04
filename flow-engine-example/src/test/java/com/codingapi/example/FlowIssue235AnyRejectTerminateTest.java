@@ -23,7 +23,7 @@ import com.codingapi.flow.pojo.request.FlowDetailRequest;
 import com.codingapi.flow.pojo.request.FlowProcessNodeRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.repository.FlowRecordRepository;
-import com.codingapi.flow.script.factory.FlowGroovyScriptFactory;
+import com.codingapi.flow.infra.groovy.factory.FlowGroovyScriptFactory;
 import com.codingapi.flow.service.FlowService;
 import com.codingapi.flow.service.WorkflowService;
 import com.codingapi.flow.strategy.node.FormFieldPermissionStrategy;

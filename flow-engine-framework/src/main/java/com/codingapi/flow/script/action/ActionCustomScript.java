@@ -6,11 +6,10 @@ import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.script.utils.GroovyScriptUtils;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import org.springframework.util.StringUtils;
 
 import java.util.Map;
 
@@ -21,7 +20,7 @@ import java.util.Map;
 public class ActionCustomScript {
 
     @Getter
-    @GroovyScript
+    @FlowScriptRef
     private final String script;
 
 
@@ -30,12 +29,10 @@ public class ActionCustomScript {
      */
     public String getTriggerType(){
         if(script!=null){
-            String scriptData = FlowScriptRuntimeContext.getInstance()
-                    .getGroovyScript(script)
-                    .getScript();
+            String scriptData = FlowScriptRuntimeContext.getInstance().getScript(script);
 
             String returnData = GroovyScriptUtils.getReturnScript(scriptData);
-            if(StringUtils.hasText(returnData)){
+            if(returnData != null && !returnData.isBlank()){
                 return returnData.replace("\"","").replace("'","");
             }
         }
@@ -48,8 +45,7 @@ public class ActionCustomScript {
     public String execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**

@@ -65,7 +65,7 @@ DDD 的核心不是聚合根、不是值对象，是**分层**：把业务、数
 
 1. **`IRepositoryHolder` 一个端口暴露了四种角色**：`XxxRepository`（数据）、`FlowService` / `FlowRecordService` / `WorkflowService`（业务编排）、`FlowOperatorGateway`（外部能力）、`createDelayTriggerService(...)`（工厂方法）。调用方从类型上已经看不出自己站在哪一层——这和「工具类返回值没有归属」是同一个病：**端口没有层**。
 
-2. **`flow-engine-framework` 直接依赖 `springboot-starter-script`（Groovy 运行时）。** `script` 包本质是「领域规则的可配置化表达」，但它的执行引擎是技术细节。理想形态是 Domain 只依赖 `IScriptExecutor` 端口，Groovy 实现留在 infrastructure。
+2. ~~**`flow-engine-framework` 直接依赖 `springboot-starter-script`（Groovy 运行时）。**~~ **已由 #316 解决**：主源码删除该依赖，改由 `IScriptExecutor` / `IScriptResolver` / `IScriptEditor` 三个端口承接，Groovy 实现留在 `infra-groovy`；`springboot-starter-script` 仅保留 test scope 供集成测试使用，`FrameworkScriptDependencyTest` 守护主源码零引用。
 
 3. **`WorkflowService.importWorkflow` 调 `Base64Utils.toJson(body)` 做 base64 + `data:` 前缀剥离。** 上传格式属于接入层，却出现在业务服务里；而 `Base64Utils` 这个名字承诺「Base64 编解码」，方法却叫 `toJson` 且只做解码，返回的其实是原始文本——名字、方法名、实际职责三者都不一致。它的异常分支 `base64.substring(0, 30)` 在长度不足 30 时还会抛 `StringIndexOutOfBoundsException`，因为这段代码没有测试守护。
 

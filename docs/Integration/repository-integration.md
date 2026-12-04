@@ -1,6 +1,6 @@
 # 仓储抽象与持久化
 
-引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra` 提供 JPA 实现；业务方也可以自行实现仓储接口替换存储。
+引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra-db` 提供 JPA 实现，脚本 Gateway 与三类脚本持久化由 `flow-engine-starter-infra-groovy` 提供；业务方也可以自行实现仓储接口或 `IScriptGatewayProvider` 替换。
 
 ## 1. 资源持有者抽象：`IRepositoryHolder`
 
@@ -118,7 +118,7 @@ public interface FlowOperatorAssignmentRepository {
     List<Long> findOperatorIds(String processId, String nodeId);          // 不存在时返回空列表
 }
 
-/** 节点视图 JS 持久化（⚠️ infra 不提供实现，必须由业务方提供） */
+/** 节点视图 JS 持久化（默认实现由 infra-groovy 提供，可替换） */
 public interface NodeViewJavaScriptRepository {
     void save(NodeViewJavaScript javaScript);
     void delete(String code);
@@ -162,7 +162,7 @@ public interface FlowReissueRepository {
 }
 ```
 
-## 3. JPA 实现（`flow-engine-starter-infra`）
+## 3. JPA 实现（`flow-engine-starter-infra-db`）
 
 ### 3.1 自动装配
 
@@ -186,7 +186,7 @@ public interface FlowReissueRepository {
 | `subProcessRepository` | `SubProcessRepositoryImpl` |
 | `flowReissueRepository` | `FlowReissueRepositoryImpl` |
 
-> ⚠️ **infra 不提供** `NodeViewJavaScriptRepository` 与 `FlowOperatorGateway` 的实现，必须由业务方提供。
+> `NodeViewJavaScriptRepository` 由 infra-groovy 提供默认实现；`FlowOperatorGateway` 仍需业务方提供。
 
 ### 3.3 JPA 实体与表
 
@@ -217,32 +217,30 @@ Spring Data 仓储接口位于 `jpa/` 包，全部继承外部 `FastRepository`�
 
 保存统一走 `FlowRecordSaveService.saveAll()`，单次调用按 `saveRecords → saveTodoMargeRecords → removeTodoMergeRecords` 顺序执行。
 
-## 5. 脚本持久化（业务方必须提供）
+## 5. 脚本持久化（默认提供，可替换）
 
-来自外部 `springboot-starter-script` 的 SPI：
+`flow-engine-starter-infra-groovy` 为下列 SPI 提供默认 JPA 实现，引入 starter 后自动装配，无需业务方复制实体与仓储。来自外部 `springboot-starter-script` 的 SPI：
 
 | SPI | 方法 | 注册方式 |
 |---|---|---|
 | `GroovyScriptRepository` | `save / delete / get(String key)` | `GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(...)` |
 | `TempGroovyScriptRepository` | `get / save / delete / find(PageRequest)` | `TempGroovyScriptRepositoryContext.getInstance().setTempGroovyScriptRepository(...)` |
 
-参考实现（`flow-engine-example/.../repository/impl/`）：
+默认实现位于 `flow-engine-starter-infra-groovy` 的 `repository/impl/` 包，由 `AutoConfiguration` 注册：
 
 ```java
-@Repository
-public class GroovyScriptRepositoryImpl implements GroovyScriptRepository, InitializingBean {
-    private final GroovyScriptEntityRepository repository;
-    // ...
-    @Override
-    public void afterPropertiesSet() {
-        GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(this);
-    }
+@Bean
+@ConditionalOnMissingBean(GroovyScriptRepository.class)
+public GroovyScriptRepository groovyScriptRepository(GroovyScriptEntityRepository repository) {
+    return new GroovyScriptRepositoryImpl(repository);
 }
 ```
 
+`InitializingBean#afterPropertiesSet` 把实现注册到 `GroovyScriptRepositoryContext`。业务方提供同类型自定义 Bean 时默认实现让位。
+
 ## 6. 替换存储
 
-- **引入 `flow-engine-starter-infra`**：开箱即用（推荐）。
+- **引入 `flow-engine-starter`**：传递依赖 infra-db 与 infra-groovy，开箱即用（推荐）。
 - **不引入 infra**：自行实现 12 个有 JPA 实现的仓储接口 + `NodeViewJavaScriptRepository`（共 13 个）为 Spring Bean 即可。starter 的 `RepositoryHolderContextRegister` 会自动注入。framework 测试包（`src/test/java/com/codingapi/flow/repository/`）提供了一套内存实现可作参考。
 
 ## 7. 离线/最小装配（脱离 Spring）

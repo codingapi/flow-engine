@@ -13,7 +13,7 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 | `flow-engine-framework` | 核心工作流引擎框架（节点/动作/策略/脚本/服务） |
 | `flow-engine-starter` | Spring Boot 自动配置入口 |
 | `flow-engine-starter-api` | REST API 层 |
-| `flow-engine-starter-infra` | 持久化层（JPA 实体、仓储实现） |
+| `flow-engine-starter-infra` | 实现集合（pom 聚合，下含 `infra-db` / `infra-groovy`） |
 | `flow-engine-starter-query` | 查询层 |
 | `flow-engine-example` | 示例应用 |
 
@@ -24,7 +24,7 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 | `com.codingapi.flow.node` | 19 种流程节点类型 |
 | `com.codingapi.flow.action` | 9 种动作类型 |
 | `com.codingapi.flow.strategy` | 节点策略和工作流策略 |
-| `com.codingapi.flow.script` | Groovy 脚本运行时 |
+| `com.codingapi.flow.script` | 脚本引用与执行编排（不依赖脚本引擎） |
 | `com.codingapi.flow.repository` | 仓储接口定义 |
 | `com.codingapi.flow.builder` | 建造者模式实现 |
 | `com.codingapi.flow.manager` | 业务管理器 |
@@ -62,6 +62,13 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 - `ActionManager` 持有节点动作
 - 节点类型常量见 `StartNode.NODE_TYPE`（= `NodeType.START.name()`），`FlowRecord.isNodeType(String)` 用于按类型判定
 
+
+### 脚本 Gateway（issue #316）
+
+`flow-engine-framework` 主源码零脚本引擎依赖。流程定义的 `script` 字段是不透明引用，由 `com.codingapi.flow.gateway` 的 `IScriptExecutor` / `IScriptResolver` / `IScriptEditor` 三个端口解释，装配入口是 `FlowScriptGatewayContext`（显式注册优先，否则 JDK `ServiceLoader` 发现 `IScriptGatewayProvider`）。自有 `@FlowScriptRef` 注解与 `ScriptRefScanner` 负责扫描并回写引用，替代外部脚本库的注解扫描器。
+
+`infra-groovy` 默认 key 模式、可选 `flow.script.ref-mode=inline` 正文模式；前端 `flow-design` 通过上下文注入对应 Provider。接入方提供自定义 `IScriptGatewayProvider` Bean 时优先（` @ConditionalOnMissingBean`）。修改脚本相关代码前须确认「framework 主源码不得出现 `com.codingapi.springboot.script` import」，由 `FrameworkScriptDependencyTest` 守护。
+
 ### 事件（IFlowEvent + FlowEventPublisher）
 
 12 种事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销（`FlowRecordRevokeEvent`）/ 删除（`FlowRecordDeleteEvent`）/ 子流程重置（`FlowSubProcessResetEvent`）/ 减签（`FlowRecordReduceAuditEvent`）/ 二次发起（`FlowRecordReissueEvent`）/ 保存（`FlowRecordSaveEvent`，由 `FlowRecordSaveService.saveAll()` 按实际落库记录逐条推送）/ 强制同步（`FlowRecordForceSyncEvent`，每个被同步实例一条）。操作完成后用 `FlowEventPublisher.push(event)` 推送（**禁止**直接调用 `EventPusher`）；引入 starter 时由 `SpringFlowEventPublisher` 保证「事务提交后投递 + 按 `eventKey()`（默认 processId）分区串行」，未注册实现时自动回退 `EventPusher`。记录类事件携带 `FlowRecord` + `mock` 标记，重置事件携带新旧聚合组快照。外部可用 Spring `@EventListener` 订阅。
@@ -70,7 +77,8 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 
 - **命令操作**：`flow-engine-starter-api` — `FlowRecordController`（`/api/cmd/record`：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset / reissue）、`WorkflowController`（`/api/cmd/workflow`：流程设计 CRUD 及导入导出）与 `NodeViewJavaScriptController`（`/api/cmd/node-view`：节点视图脚本 getScript / save）
 - **查询**：`flow-engine-starter-query` — `FlowRecordQueryController`（`/api/query/record`：list / todo / done / notify）与 `WorkflowQueryController`（`/api/query/workflow`：list / options / versions）
-- **持久化**：`flow-engine-starter-infra` — JPA 实体与仓储实现（含达梦方言）
+- **持久化**：`flow-engine-starter-infra-db` — JPA 实体与仓储实现（达梦方言配置见 example）
+- **脚本能力**：`flow-engine-starter-infra-groovy` — 三个脚本 Gateway 端口的 key / inline 实现与三类脚本持久化
 
 ## 常用命令
 

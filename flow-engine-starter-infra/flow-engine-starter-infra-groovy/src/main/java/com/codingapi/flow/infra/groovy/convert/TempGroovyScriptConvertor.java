@@ -1,7 +1,7 @@
-package com.codingapi.example.convertor;
+package com.codingapi.flow.infra.groovy.convert;
 
 import com.alibaba.fastjson.JSON;
-import com.codingapi.example.entity.TempGroovyScriptEntity;
+import com.codingapi.flow.infra.groovy.entity.TempGroovyScriptEntity;
 import com.codingapi.springboot.script.GroovyScript;
 import com.codingapi.springboot.script.temp.TempGroovyScript;
 import lombok.SneakyThrows;

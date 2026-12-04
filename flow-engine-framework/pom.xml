@@ -27,9 +27,17 @@
             <artifactId>commons-lang3</artifactId>
         </dependency>
 
+        <!-- 基础框架（Spring 基础类型与通用反射工具）；脚本引擎不属于 Domain -->
+        <dependency>
+            <groupId>com.codingapi.springboot</groupId>
+            <artifactId>springboot-starter</artifactId>
+        </dependency>
+
+        <!-- 仅集成测试使用真实 Groovy 引擎，发布产物与下游依赖中不含脚本框架 -->
         <dependency>
             <groupId>com.codingapi.springboot</groupId>
             <artifactId>springboot-starter-script</artifactId>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

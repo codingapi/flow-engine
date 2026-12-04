@@ -6,7 +6,7 @@ import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
@@ -19,13 +19,12 @@ import java.util.Map;
 public class SubProcessResultScript {
 
     @Getter
-    @GroovyScript
+    @FlowScriptRef
     private final String script;
 
     public boolean execute(FlowSession session) {
         Object value = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())),
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())),
                         new GroovyScriptRequest(session));
         return Boolean.TRUE.equals(value);
     }

@@ -5,7 +5,7 @@ import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,14 +22,13 @@ public class ActionRejectScript {
     public static final String TYPE_TERMINATE = "TERMINATE";
 
     @Getter
-    @GroovyScript
+    @FlowScriptRef
     private final String script;
 
     public RejectResult execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         String result = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .execute(script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
         return new RejectResult(result);
     }
 

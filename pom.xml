@@ -82,7 +82,13 @@
 
             <dependency>
                 <groupId>com.codingapi.flow</groupId>
-                <artifactId>flow-engine-starter-infra</artifactId>
+                <artifactId>flow-engine-starter-infra-db</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.flow</groupId>
+                <artifactId>flow-engine-starter-infra-groovy</artifactId>
                 <version>${project.version}</version>
             </dependency>
 

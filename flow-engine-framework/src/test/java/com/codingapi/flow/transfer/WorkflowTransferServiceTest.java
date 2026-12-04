@@ -29,7 +29,7 @@ import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
 import com.codingapi.springboot.script.GroovyScript;
 import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
-import com.codingapi.springboot.script.scanner.GroovyScriptAnnotationScannerUtils;
+import com.codingapi.flow.script.ref.ScriptRefScanner;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -242,7 +242,7 @@ class WorkflowTransferServiceTest {
 
         Set<String> designScriptKeys = workflowScriptKeys(versions);
         designScriptKeys.addAll(
-                GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow).getKeys());
+                ScriptRefScanner.scan(workflow).values());
         WorkflowRuntime runtime = new WorkflowRuntime(workflow);
         factory.workflowService.saveWorkflowRuntime(runtime);
         Map<String, String> runtimeScripts = new HashMap<>(runtime.getScripts());
@@ -409,7 +409,7 @@ class WorkflowTransferServiceTest {
     private Set<String> workflowScriptKeys(List<WorkflowVersion> versions) {
         Set<String> keys = new HashSet<>();
         versions.forEach(version -> keys.addAll(
-                GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(version).getKeys()));
+                ScriptRefScanner.scan(version).values()));
         return keys;
     }
 

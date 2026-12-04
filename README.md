@@ -30,7 +30,9 @@ flow-engine
 ├── flow-engine-framework      # 核心流程引擎框架
 ├── flow-engine-starter        # Spring Boot 自动配置入口
 ├── flow-engine-starter-api    # REST API 层（命令操作：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset，含节点视图脚本接口）
-├── flow-engine-starter-infra  # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
+├── flow-engine-starter-infra  # 实现集合（pom 聚合）
+│   ├── flow-engine-starter-infra-db      # JPA 实体与仓储实现（达梦方言配置见 example）
+│   └── flow-engine-starter-infra-groovy  # 脚本 Gateway 实现与三类脚本持久化
 ├── flow-engine-starter-query  # 查询层（流程记录与流程定义只读 API）
 ├── flow-engine-example        # 示例应用（H2/达梦数据库、JWT 认证、端口 8090）
 └── flow-frontend              # 前端项目（独立 Git 仓库，PC + 移动端，详见下文“前端模块架构”）
@@ -46,14 +48,14 @@ flow-engine
 | `node` | 19 种流程节点、节点工厂与节点助手 |
 | `action` | 9 种流程动作与动作工厂 |
 | `strategy` | 策略层：15 种节点策略 + 2 种工作流策略 |
-| `script` | Groovy 脚本系统：9 种节点脚本、3 种动作脚本、运行时、注册表、工厂 |
+| `script` | 脚本引用与执行编排：9 种节点脚本、3 种动作脚本、运行时、注册表、自有 `@FlowScriptRef` 注解与引用扫描器；执行经 `IScriptExecutor` 端口 |
 | `transfer` | 流程定义导入导出（旧版 Schema 兼容、脚本迁移） |
 | `service` | 业务服务层：FlowService 事务门面 + 各流程操作独立服务（创建 / 动作 / 撤销 / 删除 / 催办 / 详情 / 子流程重置等） |
 | `query` | 流程记录查询服务 |
 | `manager` | 管理器层：动作、节点、策略、操作者管理 |
 | `session` | 执行上下文：FlowSession、FlowAdvice、IRepositoryHolder |
 | `record` | 流程记录：FlowRecord、FlowTodoRecord、FlowTodoMerge |
-| `repository` | 13 个仓储接口（持久化抽象，由 infra 模块实现） |
+| `repository` | 13 个仓储接口（持久化抽象，由 `infra-db` 实现） |
 | `event` | 9 种流程事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销 / 删除 / 减签 / 子流程重置 |
 | `exception` | 框架异常体系：异常基类 + 6 种具体异常（验证 / 未找到 / 状态 / 权限 / 执行 / 导入导出） |
 | `form` | 表单系统：字段定义、数据校验、字段权限、值转换 |
@@ -373,3 +375,21 @@ pnpm run test:flow-mobile            # 移动端组件测试
 ## 贡献
 
 欢迎提交 Issue 和 Pull Request！
+
+## 脚本引用形态（issue #316）
+
+`flow-engine-framework` 主源码不依赖任何脚本引擎：流程定义中的 `script` 字段是**不透明的脚本引用**（裸 `String`，JSON 与既有数据零迁移），由 `com.codingapi.flow.gateway` 下的三个端口解释：
+
+| 端口 | 职责 |
+|---|---|
+| `IScriptExecutor` | 按引用执行脚本、按运行时快照正文执行、读取脚本正文 |
+| `IScriptResolver` | 引用解析为正文、生成运行时快照、导出脚本正文 |
+| `IScriptEditor` | 保存、版本隔离、删除、归一化、导入重建 |
+
+`flow-engine-starter-infra-groovy` 提供两套实现，由接入方决定：
+
+- **key 模式（默认）**：`flow.script.ref-mode=key`（或留空）。引用是脚本 key，正文由三类脚本仓储提供；表名、脚本 key、REST 契约不变，无数据迁移。
+- **inline 模式**：`flow.script.ref-mode=inline`。引用即脚本正文，不落脚本库；运行时快照为空（定义自固化），保存/版本复制/删除/导入重建为空操作。
+
+前端 `flow-frontend` 的 `flow-design` 通过 `configureScriptReference({ mode })` 或 `<ScriptReferenceScope>` 注入对应模式（`KeyModeProvider` / `InlineModeProvider`），**前后端模式需由接入方保持一致**。`springboot-starter-script` 在 framework 中仅为 `test` scope，用于集成测试的真实引擎，发布产物与下游依赖不含脚本框架。
+

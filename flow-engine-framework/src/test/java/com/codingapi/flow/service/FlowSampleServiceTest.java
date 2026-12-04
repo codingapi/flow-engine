@@ -25,7 +25,7 @@ import com.codingapi.flow.strategy.node.*;
 import com.codingapi.flow.user.User;
 import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
-import com.codingapi.springboot.script.scanner.GroovyScriptAnnotationScannerUtils;
+import com.codingapi.flow.script.ref.ScriptRefScanner;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -93,7 +93,7 @@ class FlowSampleServiceTest {
                 .addNode(endNode)
                 .build();
 
-        List<String> keys = GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow).getKeys();
+        List<String> keys = ScriptRefScanner.scan(workflow).values();
         System.out.println(keys);
         // 审批节点默认动作新增「减签」，其人员范围脚本字段一并计入（issue #266）
         assertEquals(16,keys.size());

@@ -1,31 +1,34 @@
 package com.codingapi.flow.service;
 
-import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
+import com.codingapi.flow.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.gateway.IScriptEditor;
 import com.codingapi.flow.javscript.NodeViewJavaScript;
 import com.codingapi.flow.javscript.NodeViewJavaScriptCacheContext;
 import com.codingapi.flow.javscript.NodeViewScriptAnnotationScannerUtils;
 import com.codingapi.flow.javscript.NodeViewScriptFieldResult;
-import com.codingapi.springboot.script.GroovyScript;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
-import com.codingapi.springboot.script.repository.GroovyScriptRepositoryContext;
-import com.codingapi.springboot.script.scanner.GroovyScriptAnnotationScannerUtils;
-import com.codingapi.springboot.script.scanner.GroovyScriptFieldResult;
-import com.codingapi.springboot.script.temp.TempGroovyScriptContext;
+import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
+import com.codingapi.flow.script.ref.ScriptRefFields;
+import com.codingapi.flow.script.ref.ScriptRefScanner;
 
 import java.util.List;
 
+/**
+ * 流程定义的脚本引用生命周期编排。
+ * <p>
+ * Groovy 侧的保存 / 版本隔离 / 删除全部委托 {@link IScriptEditor}；framework 只负责
+ * 扫描自有 {@code @FlowScriptRef} 字段并回写新引用。节点视图 JS 仍走自有的缓存实现。
+ */
 public class WorkflowGroovyScriptUtils {
 
+    private static IScriptEditor editor() {
+        return FlowScriptGatewayContext.getInstance().editor();
+    }
 
     private static void saveGroovyScripts(Object target) {
         if (target != null) {
-            List<String> keys = GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(target).getKeys();
-            for (String key : keys) {
-                GroovyScript groovyScript = TempGroovyScriptContext.getInstance().getGroovyScript(key);
-                if (groovyScript != null) {
-                    groovyScript.save();
-                }
+            ScriptRefFields fields = ScriptRefScanner.scan(target);
+            if (!fields.isEmpty()) {
+                editor().onSave(fields.values());
             }
         }
     }
@@ -44,14 +47,12 @@ public class WorkflowGroovyScriptUtils {
 
     public static void deleteGroovyScripts(Object target) {
         if (target != null) {
-            List<String> keys = GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(target).getKeys();
-            for (String key : keys) {
-                GroovyScriptRepositoryContext.getInstance().delete(key);
-                GroovyScriptCacheContext.getInstance().remove(key);
+            ScriptRefFields fields = ScriptRefScanner.scan(target);
+            if (!fields.isEmpty()) {
+                editor().onDelete(fields.values());
             }
         }
     }
-
 
     public static void deleteJavaScripts(Object target) {
         if (target != null) {
@@ -64,18 +65,8 @@ public class WorkflowGroovyScriptUtils {
 
     public static void resetGroovyScripts(Object target) {
         if (target != null) {
-            GroovyScriptFieldResult result = GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(target);
-            result.update((key) -> {
-                GroovyScript groovyScript = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-                if (groovyScript == null) {
-                    // 脚本内容已丢失（例如设计器临时脚本超过有效期），若继续保存会把悬空的脚本key写入流程定义，
-                    // 直到对应节点执行时才以空指针的形式暴露，因此保存阶段直接给出明确错误
-                    throw FlowStateException.scriptNotFound(key);
-                }
-                GroovyScript latestScript = groovyScript.copy(FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey());
-                latestScript.save();
-                return latestScript.getKey();
-            });
+            ScriptRefFields fields = ScriptRefScanner.scan(target);
+            fields.update(editor()::onVersionCopy);
         }
     }
 
@@ -94,31 +85,19 @@ public class WorkflowGroovyScriptUtils {
         }
     }
 
-    /**
-     * 同步保存脚本对象
-     *
-     * @param target 目标对象
-     */
+    /** 同步保存脚本对象。 */
     public static void saveScripts(Object target) {
         saveGroovyScripts(target);
         saveJavascriptScripts(target);
     }
 
-    /**
-     * 同步删除脚本数据
-     *
-     * @param target 目标对象
-     */
+    /** 同步删除脚本数据。 */
     public static void deleteScripts(Object target) {
         deleteGroovyScripts(target);
         deleteJavaScripts(target);
     }
 
-    /**
-     * 替换脚本数据对象
-     *
-     * @param target 目标对象
-     */
+    /** 版本隔离：替换脚本数据引用。 */
     public static void resetScripts(Object target) {
         resetGroovyScripts(target);
         resetJavaScripts(target);

@@ -1,7 +1,7 @@
 ---
 name: flow-engine-framework/script
 module: flow-engine-framework
-description: Groovy 脚本运行时，包含脚本注册表、脚本类型封装和脚本执行上下文
+description: 脚本引用与执行编排，含注册表、脚本类型封装、执行上下文与三个脚本 Gateway 端口
 status: 已实现
 scope: 后端
 source: 项目自有
@@ -10,7 +10,12 @@ symbols:
   - IScriptRegistry
   - DefaultScriptRegistry
   - ScriptRegistryContext
-  - FlowGroovyScriptFactory
+  - IScriptExecutor
+  - IScriptResolver
+  - IScriptEditor
+  - FlowScriptGatewayContext
+  - FlowScriptRef
+  - ScriptRefScanner
   - ScriptDefaultConstants
   - ActionCustomScript
   - ActionRejectScript
@@ -103,3 +108,17 @@ Object result = script.execute(flowSession);
 // 替换默认脚本注册
 ScriptRegistryContext.getInstance().setRegistry(customRegistry);
 ```
+
+## 脚本 Gateway 端口（issue #316）
+
+`script` 字段是**不透明的脚本引用**（裸 `String`），framework 不解析、不生成、不改写。三个端口位于 `com.codingapi.flow.gateway`：
+
+| 端口 | 职责 | 实现位置 |
+|---|---|---|
+| `IScriptExecutor` | 按引用执行、按快照正文执行、读取正文 | `infra-groovy` 的 `KeyModeScriptGatewayProvider` / `InlineScriptGatewayProvider` |
+| `IScriptResolver` | 引用解析为正文、运行时快照、导出正文 | 同上 |
+| `IScriptEditor` | 保存、版本隔离、删除、归一化、导入重建 | 同上 |
+
+`FlowScriptGatewayContext` 是唯一装配入口（显式注册优先，否则 `ServiceLoader` 发现 `IScriptGatewayProvider`）。`@FlowScriptRef` 与 `ScriptRefScanner` 是 framework 自有的引用标记与扫描器；`DefaultScriptRegistry` 直接返回脚本文本常量，由实现决定是否需要生成 key。
+
+key 模式（默认）保持既有数据与 REST 不变；`flow.script.ref-mode=inline` 时正文即引用，不落脚本库、快照为空、生命周期空操作。前端通过 `configureScriptReference({ mode })` 注入相同模式。

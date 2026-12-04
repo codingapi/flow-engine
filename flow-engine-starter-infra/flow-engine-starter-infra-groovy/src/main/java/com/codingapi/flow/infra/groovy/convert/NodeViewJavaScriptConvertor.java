@@ -1,6 +1,6 @@
-package com.codingapi.example.convertor;
+package com.codingapi.flow.infra.groovy.convert;
 
-import com.codingapi.example.entity.NodeViewJavaScriptEntity;
+import com.codingapi.flow.infra.groovy.entity.NodeViewJavaScriptEntity;
 import com.codingapi.flow.javscript.NodeViewJavaScript;
 
 public class NodeViewJavaScriptConvertor {

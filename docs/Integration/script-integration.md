@@ -1,10 +1,15 @@
 # 流程默认脚本（Groovy 脚本机制）
 
-流程引擎的节点行为、动作行为、操作人加载等大量能力通过 **Groovy 脚本**表达。脚本内容以 18 位动态生成的 key 注册，并固化进流程运行时快照。本文档介绍脚本的类型、执行上下文 API、默认脚本、以及如何替换默认脚本。
+流程引擎的节点行为、动作行为、操作人加载等大量能力通过 **Groovy 脚本**表达。本文档介绍脚本的类型、执行上下文 API、默认脚本、以及如何替换默认脚本。
+
+> **issue #316 起**：流程定义的 `script` 字段是**不透明引用**，framework 不依赖任何脚本引擎。
+> 默认 key 模式下引用仍是 18 位动态生成的 key 并固化进运行时快照；
+> 设置 `flow.script.ref-mode=inline` 时引用即脚本正文，不落脚本库、不生成快照。
+> 详见本文第 4、6 节与 `README.md` 的「脚本引用形态」。
 
 ## 1. 脚本类型总览（12 种）
 
-脚本由 `FlowGroovyScriptFactory`（`flow-engine-framework/.../script/factory/FlowGroovyScriptFactory.java`）创建。每种脚本有固定的 `typeOne`（恒为 `"flow"`）、`typeTwo`（脚本类型标识）、返回类型与请求对象：
+脚本由 `FlowGroovyScriptFactory`（`flow-engine-starter-infra/flow-engine-starter-infra-groovy/.../factory/FlowGroovyScriptFactory.java`）创建；framework 主源码不再包含该工厂。每种脚本有固定的 `typeOne`（恒为 `"flow"`）、`typeTwo`（脚本类型标识）、返回类型与请求对象：
 
 | 脚本类型（typeTwo） | 工厂方法 | returnType | 请求对象 | 所在包装类 |
 |---|---|---|---|---|
@@ -198,19 +203,15 @@ GroovyScript groovyScript = GroovyScript.builder(key)
         .build();
 ```
 
-### 4.2 生命周期（临时 → 正式 → 版本隔离）
+### 4.2 生命周期（由 `IScriptEditor` 决定）
 
-```
-工厂创建（key = FlowIDGeneratorGatewayContext.generateFlowScriptKey()，18 位）
-  → groovyScript.temp()          临时注册（TempGroovyScriptContext，15 分钟有效）
-  → 保存流程时扫描 @GroovyScript 字段批量 save() 落库（正式注册）
-  → 版本创建时 resetScripts() 将每个 key copy(新key) 实现版本隔离
-```
+> issue #316 起，framework 不再生成脚本 key。流程定义的 `script` 字段是**不透明引用**，
+> 由 `@FlowScriptRef` 标记、`ScriptRefScanner` 扫描；保存、版本隔离、删除交给 `IScriptEditor`。
 
-- **扫描**：`GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow)` 扫描对象图中所有 `@GroovyScript` 标记的 String 字段（存的是 key）。
-- **保存**：`WorkflowService.saveWorkflowVersion` 内调用 `WorkflowGroovyScriptUtils.saveScripts(workflow)`。
-- **版本隔离**：`WorkflowGroovyScriptUtils.resetScripts` 把每个 key 的脚本内容 `copy()` 到新 key 并保存、回写字段。
-- **删除**：`WorkflowGroovyScriptUtils.deleteScripts` → `GroovyScriptRepositoryContext.delete(key)`。
+- **key 模式（默认）**：`KeyModeScriptGatewayProvider` 沿用「工厂创建临时脚本 → 保存流程时正式落库 → 版本创建时复制为新 key」的既有流程，表名与脚本 key 不变。
+- **inline 模式**（`flow.script.ref-mode=inline`）：引用即脚本正文，`onSave` / `onVersionCopy` / `onDelete` / `onImport` 为空操作，不产生 key、不访问脚本仓储。
+- **扫描**：framework 自有的 `ScriptRefScanner.scan(workflow)`，替代外部 `GroovyScriptAnnotationScannerUtils`。
+- **保存 / 版本隔离 / 删除**：`WorkflowGroovyScriptUtils` 只做扫描与引用回写，实际行为由端口实现决定。
 
 ### 4.3 运行时快照隔离（关键机制）
 
@@ -218,31 +219,14 @@ GroovyScript groovyScript = GroovyScript.builder(key)
 - 引擎各入口（`FlowCreateService`/`FlowActionService`/……）把快照写入 `FlowRuntimeScriptLocalCache`（ThreadLocal）。
 - `FlowScriptRuntimeContext.getGroovyScript(key)` 在运行态用**快照内容**重建独立 `GroovyScript`，而编译缓存以脚本内容 SHA256 为键 —— 因此**设计期修改脚本不会影响在途流程**。
 
-### 4.4 脚本仓储（下游必须提供）
+### 4.4 脚本仓储（默认提供，可替换）
 
-脚本持久化依赖外部 SPI，业务方必须提供两个实现并自注册（参考 `flow-engine-example`）：
+`flow-engine-starter-infra-groovy` 已迁入三类脚本持久化（3 实体 / 3 JPA 仓储 / 3 实现 / 3 转换器），
+表名 `t_groovy_script`、`t_groovy_script_temp`、`t_node_view_javascript` 不变，由 `AutoConfiguration`
+以 `@ConditionalOnMissingBean` 装配；接入方提供同类型 Bean 时默认实现让位。
+`flow-engine-example` 不再需要复制这些类。
 
-```java
-// 1. 正式脚本仓储
-public class GroovyScriptRepositoryImpl implements GroovyScriptRepository,
-        InitializingBean {
-    @Override
-    public void afterPropertiesSet() {
-        GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(this);
-    }
-    // save/delete/get 委托自己的持久化
-}
-
-// 2. 临时脚本仓储
-public class TempGroovyScriptRepositoryImpl implements TempGroovyScriptRepository,
-        InitializingBean {
-    @Override
-    public void afterPropertiesSet() {
-        TempGroovyScriptRepositoryContext.getInstance().setTempGroovyScriptRepository(this);
-    }
-    // get/save/delete/find(PageRequest)
-}
-```
+inline 模式下这些仓储不会被访问：脚本正文直接保存在流程定义中。
 
 ## 5. 替换默认脚本
 
@@ -280,18 +264,29 @@ public interface IScriptRegistry {
 }
 ```
 
-默认实现 `DefaultScriptRegistry.getXxxScript()` 调用 `FlowGroovyScriptFactory.createXxxScript(ScriptDefaultConstants.SCRIPT_DEFAULT_XXX)` 创建临时脚本并返回其 key。
+默认实现 `DefaultScriptRegistry.getXxxScript()` 直接返回 `ScriptDefaultConstants` 中的脚本文本作为引用；是否转换为 key 由 `IScriptEditor` 实现决定（inline 模式原样保留正文）。
 
 ### 5.2 单流程配置（`@GroovyScript` 字段）
 
 每个节点的策略/动作对象中的脚本字段（如 `OperatorLoadStrategy.operatorLoadScript`）本身就是 `@GroovyScript` 标记的字符串字段，通过设计器或编程式构建写入具体的脚本 key 即可实现单流程定制。
 
-## 6. 脚本执行引擎（外部 starter-script）
+## 6. 脚本执行引擎（`infra-groovy`）
 
-- 编译/执行：`GroovyScriptRuntime`（`GroovyShell` + 按 SHA256 内容键控的 LRU 编译缓存，默认上限 10240）。
-- 临时脚本缓存：`TempGroovyScriptContext`，默认 15 分钟过期（`codingapi.script.tempValidTime`）。
-- 脚本对象缓存：`GroovyScriptCacheContext`（按 key，LRU 10*1024）。
-- REST 接口：`/api/groovy-script/*`（compile / getScript / getMetadata / save），由依赖 starter 自动注册。
+`flow-engine-framework` 主源码**不依赖** `springboot-starter-script`；该依赖仅为 test scope，
+用于集成测试的真实引擎，发布产物与下游依赖中不含脚本框架（由 `FrameworkScriptDependencyTest` 守护）。
+
+执行与解析统一经 `com.codingapi.flow.gateway` 的三个端口，装配入口 `FlowScriptGatewayContext`：
+
+| 端口 | key 模式 | inline 模式 |
+|---|---|---|
+| `IScriptExecutor` | 按 key 从 `GroovyScriptCacheContext` 取脚本执行 | 按正文直接编译执行 |
+| `IScriptResolver` | 正文来自缓存 / 仓储，生成运行时快照 | 正文即引用，快照为空 |
+| `IScriptEditor` | 临时脚本落库、版本复制新 key | 全部空操作 |
+
+- 编译 / 执行：`GroovyScriptRuntime`（`GroovyShell` + 按内容 SHA256 键控的 LRU 编译缓存）。
+- 临时脚本缓存：`TempGroovyScriptContext`（key 模式使用）。
+- 运行时快照：`WorkflowRuntime` 通过 `IScriptResolver#snapshot` 生成；`FlowRuntimeScriptLocalCache` 的 ThreadLocal 读写仍属 framework。
+- 既有 REST `/api/groovy-script/*` 与 `/api/cmd/node-view/*` 保留兼容；前端模式由应用侧通过 `configureScriptReference({ mode })` 注入，不做后端探测。
 
 ## 7. 脚本辅助工具
 
