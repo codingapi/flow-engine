@@ -32,6 +32,22 @@
             <artifactId>springboot-starter-script</artifactId>
         </dependency>
 
+        <!--
+          新一代脚本框架：迁移期只引 annotation + framework（值对象 ScriptKeyRef、字段扫描、key 上下文），
+          不引 starter / infra，避免它的自动配置（REST、JPA 实体、拦截器）与旧脚本框架并存冲突。
+        -->
+        <dependency>
+            <groupId>com.codingapi.script</groupId>
+            <artifactId>springboot-script-framework</artifactId>
+            <exclusions>
+                <!-- 与旧框架同版本，交由 flow-engine-parent 统一管理，避免重复解析 -->
+                <exclusion>
+                    <groupId>com.codingapi.springboot</groupId>
+                    <artifactId>springboot-starter</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
     </dependencies>
 
 </project>

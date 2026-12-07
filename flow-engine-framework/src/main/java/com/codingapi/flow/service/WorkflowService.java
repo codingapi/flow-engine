@@ -6,6 +6,7 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
 import com.codingapi.flow.repository.WorkflowRuntimeRepository;
 import com.codingapi.flow.repository.WorkflowVersionRepository;
+import com.codingapi.flow.script.ref.FlowScriptBatchPersister;
 import com.codingapi.flow.transfer.WorkflowGroovyScriptTransferService;
 import com.codingapi.flow.transfer.WorkflowImportMode;
 import com.codingapi.flow.transfer.WorkflowTransferService;
@@ -50,7 +51,13 @@ public class WorkflowService {
             new WorkflowGroovyScriptTransferService().normalizeInlineScripts(currentVersion);
             // 新创建的版本，替换脚本
             WorkflowGroovyScriptUtils.resetScripts(currentVersion);
+            // 脚本引用槽位（ScriptKeyRef）：同样换新 key，保证版本之间互不影响
+            FlowScriptBatchPersister.getInstance().copyForNewVersion(currentVersion);
         }
+        // 脚本引用槽位（ScriptKeyRef）：版本与流程定义都会在下面立刻序列化，
+        // 必须先把手上有正文、还没 key 的脚本写库并回填 key，
+        // 否则定义 JSON 里写出来的 script 是空值，脚本在下次加载时消失
+        FlowScriptBatchPersister.getInstance().persist(workflow);
         updateList.add(currentVersion);
 
         List<WorkflowVersion> historyVersions = workflowVersionRepository.findVersion(currentVersion.getWorkId());
@@ -82,7 +89,6 @@ public class WorkflowService {
         workflowRepository.save(workflow);
 
         WorkflowGroovyScriptUtils.saveScripts(workflow);
-
     }
 
 

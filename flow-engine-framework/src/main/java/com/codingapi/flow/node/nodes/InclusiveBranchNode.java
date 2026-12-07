@@ -9,8 +9,11 @@ import com.codingapi.flow.node.NodeType;
 import com.codingapi.flow.node.helper.ParallelNodeRelationHelper;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.ConditionScript;
+import com.codingapi.flow.script.ref.FlowScriptRefContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.workflow.Workflow;
+import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
@@ -29,6 +32,7 @@ public class InclusiveBranchNode extends BaseFlowNode {
      * 条件脚本
      */
     @Setter
+    @Getter
     private ConditionScript conditionScript;
 
     @Override
@@ -61,13 +65,14 @@ public class InclusiveBranchNode extends BaseFlowNode {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", conditionScript.getScript());
+        map.put("script", FlowScriptRefContext.getInstance().toJson(conditionScript.getScript(), "InclusiveBranchNode#script"));
         return map;
     }
 
     public static InclusiveBranchNode formMap(Map<String, Object> map) {
         InclusiveBranchNode branchNode = BaseFlowNode.fromMap(map, InclusiveBranchNode.class);
-        branchNode.conditionScript = new ConditionScript((String) map.get("script"));
+        branchNode.conditionScript = new ConditionScript(
+                FlowScriptRefContext.getInstance().fromJson(FlowScriptTypes.CONDITION, (String) map.get("script")));
         return branchNode;
     }
 

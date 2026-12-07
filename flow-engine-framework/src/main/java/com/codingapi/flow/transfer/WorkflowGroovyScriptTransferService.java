@@ -14,6 +14,11 @@ import com.codingapi.flow.script.node.RouterNodeScript;
 import com.codingapi.flow.script.node.SubProcessResultScript;
 import com.codingapi.flow.script.node.SubProcessScript;
 import com.codingapi.flow.script.node.TriggerScript;
+import com.codingapi.flow.script.ref.FlowScriptRefContext;
+import com.codingapi.flow.script.ref.FlowScriptRefField;
+import com.codingapi.flow.script.ref.FlowScriptRefFieldScanner;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
 import com.codingapi.springboot.framework.reflect.ObjectAnnotationFieldUtils;
 import com.codingapi.springboot.framework.reflect.pojo.AnnotationTargetFieldResult;
 import com.codingapi.springboot.script.GroovyScript;
@@ -53,6 +58,15 @@ public class WorkflowGroovyScriptTransferService {
                 }
                 scripts.put(key, groovyScript.getScript());
             });
+            // 脚本引用槽位（ScriptKeyRef）：定义里只有 key，导出时必须展开成正文，
+            // 否则跨环境导入时脚本仓储里没有对应行，导入后的流程一执行就找不到脚本
+            for (FlowScriptRefField refField : FlowScriptRefFieldScanner.getInstance().scan(target)) {
+                String key = refField.ref().key();
+                if (key == null || scripts.containsKey(key)) {
+                    continue;
+                }
+                scripts.put(key, FlowScriptRefContext.getInstance().exportValue(refField.ref()));
+            }
         }
         return scripts;
     }
@@ -92,6 +106,7 @@ public class WorkflowGroovyScriptTransferService {
      */
     public Map<String, String> rebuildScripts(Collection<?> targets, Map<String, String> scriptContents) {
         Map<String, ScriptType> scriptTypes = new LinkedHashMap<>();
+        Map<String, List<FlowScriptRefField>> refFields = new LinkedHashMap<>();
         List<AnnotationTargetFieldResult<String>> targetFields = new ArrayList<>();
         for (Object target : targets) {
             if (target == null) {
@@ -109,6 +124,22 @@ public class WorkflowGroovyScriptTransferService {
                                     key, previousType, currentType));
                 }
             });
+            // 脚本引用槽位（ScriptKeyRef）：与 key 字符串槽位走同一套「旧 key → 新 key」映射，
+            // 类型取字段注解声明的槽位类型，重建完成后回写新 key
+            for (FlowScriptRefField refField : FlowScriptRefFieldScanner.getInstance().scan(target)) {
+                String key = refField.ref().key();
+                if (key == null) {
+                    continue;
+                }
+                ScriptType currentType = refScriptType(refField);
+                ScriptType previousType = scriptTypes.putIfAbsent(key, currentType);
+                if (previousType != null && previousType != currentType) {
+                    throw WorkflowTransferException.invalidSchema(
+                            String.format("Script key %s is referenced by both %s and %s",
+                                    key, previousType, currentType));
+                }
+                refFields.computeIfAbsent(key, k -> new ArrayList<>()).add(refField);
+            }
         }
 
         Set<String> unreferencedScriptKeys = new LinkedHashSet<>(scriptContents.keySet());
@@ -131,6 +162,15 @@ public class WorkflowGroovyScriptTransferService {
 
             for (AnnotationTargetFieldResult<String> fields : targetFields) {
                 fields.update(oldKey -> keyMapping.getOrDefault(oldKey, oldKey));
+            }
+            for (Map.Entry<String, List<FlowScriptRefField>> entry : refFields.entrySet()) {
+                String newKey = keyMapping.get(entry.getKey());
+                if (newKey == null) {
+                    throw WorkflowTransferException.scriptNotFound(entry.getKey());
+                }
+                for (FlowScriptRefField refField : entry.getValue()) {
+                    refField.write(ScriptKeyRef.of(newKey, null));
+                }
             }
             rebuiltScripts.values().forEach(GroovyScript::save);
             return keyMapping;
@@ -161,6 +201,23 @@ public class WorkflowGroovyScriptTransferService {
 
     private boolean looksLikeInlineScript(String value) {
         return value != null && (value.contains("def run") || value.contains("\n") || value.contains("\r"));
+    }
+
+    /**
+     * 脚本引用槽位的类型。
+     * <p>
+     * 目前只有条件脚本迁移到引用槽位；其它槽位迁移时在这里补一条映射，
+     * 未声明的槽位直接失败，避免导入时静默漏掉脚本重建。
+     *
+     * @param field 脚本槽位
+     * @return 脚本类型
+     */
+    private ScriptType refScriptType(FlowScriptRefField field) {
+        if (FlowScriptTypes.CONDITION.equals(field.metaType())) {
+            return ScriptType.CONDITION;
+        }
+        throw WorkflowTransferException.invalidSchema(
+                String.format("Unsupported script slot %s (metaType=%s)", field.describe(), field.metaType()));
     }
 
     private AnnotationTargetFieldResult<String> findFields(Object target) {

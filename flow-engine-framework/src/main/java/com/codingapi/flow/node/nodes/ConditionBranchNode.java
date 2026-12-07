@@ -6,7 +6,10 @@ import com.codingapi.flow.node.BaseFlowNode;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.node.NodeType;
 import com.codingapi.flow.script.node.ConditionScript;
+import com.codingapi.flow.script.ref.FlowScriptRefContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.flow.session.FlowSession;
+import lombok.Getter;
 import lombok.Setter;
 
 import java.util.ArrayList;
@@ -26,6 +29,7 @@ public class ConditionBranchNode extends BaseFlowNode {
      * 条件脚本
      */
     @Setter
+    @Getter
     private ConditionScript conditionScript;
 
     @Override
@@ -72,13 +76,14 @@ public class ConditionBranchNode extends BaseFlowNode {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", conditionScript.getScript());
+        map.put("script", FlowScriptRefContext.getInstance().toJson(conditionScript.getScript(), "ConditionBranchNode#script"));
         return map;
     }
 
     public static ConditionBranchNode formMap(Map<String, Object> map) {
         ConditionBranchNode branchNode = BaseFlowNode.fromMap(map, ConditionBranchNode.class);
-        branchNode.conditionScript = new ConditionScript((String) map.get("script"));
+        branchNode.conditionScript = new ConditionScript(
+                FlowScriptRefContext.getInstance().fromJson(FlowScriptTypes.CONDITION, (String) map.get("script")));
         return branchNode;
     }
 

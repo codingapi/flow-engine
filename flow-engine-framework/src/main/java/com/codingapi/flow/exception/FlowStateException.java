@@ -265,4 +265,39 @@ public class FlowStateException extends FlowException {
                         + "Please check that the script is persisted (GroovyScriptRepository is registered) "
                         + "and that the workflow version referencing it is saved correctly", key));
     }
+
+    /**
+     * 脚本引用尚未落库（key 为空）却要写入流程定义
+     *
+     * @param location 槽位定位信息
+     * @return exception
+     */
+    public static FlowStateException scriptNotPersisted(String location) {
+        return new FlowStateException("state.script.notPersisted",
+                String.format("Workflow script has not been persisted yet at %s. "
+                        + "Persist script content before serializing the workflow definition", location));
+    }
+
+    /**
+     * 同一个脚本引用被多个槽位共享
+     *
+     * @param location 槽位定位信息
+     * @return exception
+     */
+    public static FlowStateException scriptRefShared(String location) {
+        return new FlowStateException("state.script.refShared",
+                String.format("The same ScriptKeyRef is referenced by more than one slot, at %s. "
+                        + "Create a new ScriptKeyRef per slot", location));
+    }
+
+    /**
+     * 槽位类型没有对应的脚本工厂
+     *
+     * @param metaType 槽位类型
+     * @return exception
+     */
+    public static FlowStateException scriptMetaTypeNotSupported(String metaType) {
+        return new FlowStateException("state.script.metaTypeNotSupported",
+                String.format("Unsupported script meta type: %s", metaType));
+    }
 }
