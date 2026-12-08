@@ -56,7 +56,7 @@ DDD 的核心不是聚合根、不是值对象，是**分层**：把业务、数
 | 层 | 职责 | 本仓库对应 | 禁止 |
 |---|---|---|---|
 | 业务（Domain） | 业务规则与状态流转，纯模型 | `node` `action` `strategy` `workflow` `record` `operator` `form` `service`（编排）`event` | JPA 注解、SQL、HTTP、脚本引擎调用 |
-| 数据（Repository） | 领域对象的持久化与查询 | `repository`（接口）+ `flow-engine-starter-infra`（JPA 实现、Convertor） | 承载业务判断 |
+| 数据（Repository） | 领域对象的持久化与查询 | `repository`（接口）+ `flow-engine-starter-infra-db`（JPA 实现、Convertor） | 承载业务判断 |
 | 技术细节（Infrastructure） | 框架接入、序列化、脚本运行时、REST | `flow-engine-starter`（自动配置）、`starter-api`、`starter-query`、`script/runtime`、`javscript` | 被 Domain 反向依赖 |
 
 判据：**换掉一个技术选型（ORM、脚本引擎、Web 框架），业务模型应当零改动。** 做不到，说明某一层已经把另一层焊死了。

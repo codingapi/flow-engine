@@ -18,7 +18,14 @@
     <!-- JPA 仓储实现（提供 11 张 t_flow_* 表与仓储 Bean） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
-        <artifactId>flow-engine-starter-infra</artifactId>
+        <artifactId>flow-engine-starter-infra-db</artifactId>
+        <version>0.4.0-SNAPSHOT</version>
+    </dependency>
+
+    <!-- 脚本执行/存储 Gateway 实现（t_script_key，0.4.0 拆分） -->
+    <dependency>
+        <groupId>com.codingapi.flow</groupId>
+        <artifactId>flow-engine-starter-infra-script</artifactId>
         <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
@@ -38,6 +45,7 @@
 </dependencies>
 ```
 
+> `flow-engine-starter` 已聚合 `infra-db` / `infra-script` / `api` / `query`，上面分项声明用于说明模块职责；只引 starter 也可运行。
 > 依赖 `flow-engine-starter` 后，`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 与 `META-INF/spring.factories` 会自动注册 `com.codingapi.flow.AutoConfiguration`，无需手动配置。
 
 ## 2. 提供必选 Bean

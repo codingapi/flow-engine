@@ -27,7 +27,7 @@ public interface FlowOperatorGateway {
 }
 ```
 
-引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra` 也不提供），必须由业务方提供一个 Spring Bean。
+引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra-db` 也不提供），必须由业务方提供一个 Spring Bean。
 
 > 同一人员以多个身份参与流程时（例如同时隶属两个部门），`get(OperatorKey)` 与 `findByKeys(List<OperatorKey>)` 必须返回身份匹配的操作者。
 > 接口不再提供忽略身份的默认重载，避免下游编译通过但运行期丢失身份。迁移说明见 [多身份参与](./operator-identity.md) 3.2。

@@ -36,7 +36,7 @@ framework_version: "3.5.9"
 
 Flow Engine 通过 `AutoConfiguration` 类使用 Spring IoC：
 - `flow-engine-starter` 注册核心服务 Bean（`FlowService`、`WorkflowService`）
-- `flow-engine-starter-infra` 注册 JPA Repository 实现（`@ConditionalOnClass(name = "org.springframework.data.jpa.repository.JpaRepository")`）
+- `flow-engine-starter-infra-db` 注册 JPA Repository 实现（`@ConditionalOnClass(name = "org.springframework.data.jpa.repository.JpaRepository")`）
 - `flow-engine-starter-api` 注册 REST Controller
 
 ## 使用实例

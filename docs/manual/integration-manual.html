@@ -229,14 +229,14 @@
 <table>
   <tr><th>自动配置类</th><th>来源模块</th><th>职责</th></tr>
   <tr><td><code>com.codingapi.flow.AutoConfiguration</code></td><td>flow-engine-starter</td><td>注册 FlowService / WorkflowService / FlowRecordService / RepositoryHolderContext / 网关上下文 / 脚本上下文 / 延迟任务 Runner</td></tr>
-  <tr><td><code>com.codingapi.flow.infra.AutoConfiguration</code></td><td>flow-engine-starter-infra</td><td>注册 11 个 JPA 仓储实现，并通过 <code>FlowJpaPackageRegistrar</code> 注册 JPA 扫描包 <code>com.codingapi.flow.infra</code></td></tr>
+  <tr><td><code>com.codingapi.flow.infra.AutoConfiguration</code></td><td>flow-engine-starter-infra-db</td><td>注册 11 个 JPA 仓储实现，并通过 <code>FlowJpaPackageRegistrar</code> 注册 JPA 扫描包 <code>com.codingapi.flow.infra</code></td></tr>
   <tr><td><code>com.codingapi.flow.api.AutoConfiguration</code></td><td>flow-engine-starter-api</td><td>扫描 <code>com.codingapi.flow.api</code>，注册命令类 Controller（<code>/api/cmd/**</code>）</td></tr>
   <tr><td><code>com.codingapi.flow.query.AutoConfiguration</code></td><td>flow-engine-starter-query</td><td>扫描 <code>com.codingapi.flow.query</code>，注册查询类 Controller（<code>/api/query/**</code>）</td></tr>
 </table>
 
 <h3>2.2 按需引入</h3>
-<p>若只想使用部分能力（例如只接查询、不暴露命令 API），可分别引入对应子模块：<code>flow-engine-framework</code> / <code>flow-engine-starter-infra</code> / <code>flow-engine-starter-api</code> / <code>flow-engine-starter-query</code>。</p>
-<div class="note"><code>flow-engine-starter-infra</code> 依赖 <code>springboot-starter-data-fast</code>，会自动引入 Spring Data JPA。若项目已自行引入 JPA，注意依赖版本一致性。</div>
+<p>若只想使用部分能力（例如只接查询、不暴露命令 API），可分别引入对应子模块：<code>flow-engine-framework</code> / <code>flow-engine-starter-infra-db</code> / <code>flow-engine-starter-api</code> / <code>flow-engine-starter-query</code>。</p>
+<div class="note"><code>flow-engine-starter-infra-db</code> 依赖 <code>springboot-starter-data-fast</code>，会自动引入 Spring Data JPA。若项目已自行引入 JPA，注意依赖版本一致性。</div>
 
 <h2 id="be-config">3. 后端：配置与数据库适配</h2>
 

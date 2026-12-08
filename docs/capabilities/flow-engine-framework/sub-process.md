@@ -55,7 +55,7 @@ def run(request){
 
 ## 持久化与并发
 
-`flow-engine-starter-infra` 使用 `t_flow_sub_process_record` 表保存聚合记录。子流程结束查询使用悲观写锁，实体同时使用版本号，避免多个子流程并发结束时重复恢复主流程。
+`flow-engine-starter-infra-db` 使用 `t_flow_sub_process_record` 表保存聚合记录。子流程结束查询使用悲观写锁，实体同时使用版本号，避免多个子流程并发结束时重复恢复主流程。
 
 ## 流程节点记录展示
 
