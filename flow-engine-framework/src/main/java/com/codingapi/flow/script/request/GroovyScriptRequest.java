@@ -9,9 +9,8 @@ import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.ScriptFunction;
-import com.codingapi.springboot.script.annotation.ScriptParameter;
-import com.codingapi.springboot.script.annotation.ScriptType;
+import com.codingapi.script.annotation.ScriptFunction;
+import com.codingapi.script.annotation.ScriptParameter;
 
 import java.util.List;
 import java.util.Map;
@@ -22,7 +21,6 @@ import java.util.Map;
  * request.getOperatorName()
  * }
  */
-@ScriptType(description = "流程脚本请求对象")
 public class GroovyScriptRequest {
 
     /**

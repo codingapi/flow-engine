@@ -114,7 +114,6 @@ class NodeFactoryTest {
         ApprovalNode approvalNode = ApprovalNode.builder()
                 .name("经理审批")
                 .build();
-
         Map<String, Object> data = JSON.parseObject(JSON.toJSONString(approvalNode.toMap()));
 
         IFlowNode node = NodeFactory.getInstance().createNode(data);
@@ -139,7 +138,10 @@ class NodeFactoryTest {
                 .name("子流程")
                 .strategies(NodeStrategyBuilder.builder()
                         .addStrategy(new SubProcessStrategy(
-                                "create-script", false, "result-script", true, true))
+                                "def run(request){return 'child'}",
+                                false,
+                                "def run(request){return true}",
+                                true, true))
                         .build())
                 .build();
         Map<String, Object> data = JSON.parseObject(JSON.toJSONString(source.toMap()));
@@ -148,8 +150,8 @@ class NodeFactoryTest {
         SubProcessStrategy strategy = restored.strategyManager().getStrategy(SubProcessStrategy.class);
 
         assertNotNull(strategy);
-        assertEquals("create-script", strategy.getSubProcessScript().getScript());
-        assertEquals("result-script", strategy.getResultScript().getScript());
+        assertEquals("def run(request){return 'child'}", strategy.getSubProcessScript().getScript().content());
+        assertEquals("def run(request){return true}", strategy.getResultScript().getScript().content());
         assertEquals(false, strategy.isSubmit());
         assertTrue(strategy.isShowParentProcessRecords());
         assertTrue(strategy.isResettable());
@@ -166,7 +168,10 @@ class NodeFactoryTest {
         SubProcessNode source = SubProcessNode.builder()
                 .name("历史子流程")
                 .strategies(NodeStrategyBuilder.builder()
-                        .addStrategy(new SubProcessStrategy("create-script", true, "result-script"))
+                        .addStrategy(new SubProcessStrategy(
+                                "def run(request){return 'child'}",
+                                true,
+                                "def run(request){return true}"))
                         .build())
                 .build();
         Map<String, Object> data = JSON.parseObject(JSON.toJSONString(source.toMap()));
@@ -192,7 +197,10 @@ class NodeFactoryTest {
         SubProcessNode source = SubProcessNode.builder()
                 .name("历史子流程")
                 .strategies(NodeStrategyBuilder.builder()
-                        .addStrategy(new SubProcessStrategy("create-script", true, "result-script"))
+                        .addStrategy(new SubProcessStrategy(
+                                "def run(request){return 'child'}",
+                                true,
+                                "def run(request){return true}"))
                         .build())
                 .build();
         Map<String, Object> data = JSON.parseObject(JSON.toJSONString(source.toMap()));

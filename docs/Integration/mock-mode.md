@@ -9,7 +9,7 @@ POST /api/cmd/workflow/mock（需流程管理员）→ 返回 mockKey
   → MockInstanceFactory.create(flowOperatorGateway, workflowRepository)
     → 生成 mockKey（FlowIDGeneratorGateway.generateMockKey()，18 位）
     → new MockRepositoryHolder(flowOperatorGateway, workflowRepository)
-      → 内部 new 出 9 个内存 Mock 仓储 + FlowRecordService + WorkflowService
+      → 内部 new 出 10 个内存 Mock 仓储 + FlowRecordService + WorkflowService
     → new FlowService(mockRepositoryHolder)
     → new FlowRecordQueryMockService(...)
     → MockInstance 缓存进 ConcurrentHashMap
@@ -33,7 +33,7 @@ public void clear(String key);                     // 注销并 cancel 过期调
 
 ### 2.3 `MockRepositoryHolder`（`mock/MockRepositoryHolder.java`）
 
-- 实现 `IRepositoryHolder`，构造时 `new` 出 9 个内存仓储（`mock/repository/` 下）：
+- 实现 `IRepositoryHolder`，构造时 `new` 出 10 个内存仓储（`mock/repository/` 下）：
 
 | 仓储实现 | 对应数据 |
 |---|---|
@@ -46,6 +46,7 @@ public void clear(String key);                     // 注销并 cancel 过期调
 | `ParallelBranchRepositoryMockImpl` | 并行分支 |
 | `DelayTaskRepositoryMockImpl` | 延迟任务 |
 | `UrgeIntervalRepositoryMockImpl` | 催办间隔 |
+| `FlowReissueRepositoryMockImpl` | 二次发起关系 |
 - 流程设计（`WorkflowRepository`）使用**真实传入**的仓储 —— Mock 模式可复用生产已保存的流程设计。
 - `operatorAssignmentCache`（HashMap，key = `processId:nodeId`）模拟「发起人设定操作人」分配。
 - `createFlowActionService(session)` 传 `allowDisabledAction = true`（Mock 下允许执行停用流程的动作）。

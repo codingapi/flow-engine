@@ -1,6 +1,6 @@
 # 仓储抽象与持久化
 
-引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra` 提供 JPA 实现；业务方也可以自行实现仓储接口替换存储。
+引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra-db` 提供 JPA 实现；业务方也可以自行实现仓储接口替换存储。
 
 ## 1. 资源持有者抽象：`IRepositoryHolder`
 
@@ -11,15 +11,18 @@
 ```java
 public interface IRepositoryHolder {
     SubProcessRepository getSubProcessRepository();
+    FlowReissueRepository getFlowReissueRepository();
     WorkflowService getWorkflowService();
     FlowRecordService getFlowRecordService();
     FlowOperatorGateway getFlowOperatorGateway();
     FlowDelayTriggerService createDelayTriggerService(DelayTask task);
     FlowActionService createFlowActionService(FlowSession flowSession);
     FlowService createFlowService();
+
     FlowRecord getRecordById(long recordId);
-    List<IFlowOperator> findOperatorByIds(List<Long> ids);
-    IFlowOperator getOperatorById(long id);
+    IFlowOperator getOperatorByKey(OperatorKey key);
+    List<IFlowOperator> findOperatorsByKeys(List<OperatorKey> keys);
+
     void saveDelayTask(DelayTask delayTask);
     void deleteDelayTask(DelayTask delayTask);
     void saveRecords(List<FlowRecord> flowRecords);
@@ -33,8 +36,11 @@ public interface IRepositoryHolder {
     void saveUrgeInterval(UrgeInterval interval);
     UrgeInterval getLatestUrgeInterval(String processId, long recordId);
     List<DelayTask> findDelayTasks();
+
     void saveOperatorAssignment(String processId, String nodeId, List<Long> operatorIds);
     List<Long> findAssignedOperatorIds(String processId, String nodeId);
+    void saveOperatorAssignments(String processId, String nodeId, List<OperatorKey> operators);
+    List<OperatorKey> findAssignedOperators(String processId, String nodeId);
 }
 ```
 
@@ -43,7 +49,7 @@ public interface IRepositoryHolder {
 | 实现 | 场景 | 说明 |
 |---|---|---|
 | `RepositoryHolderContext`（`context/` 包，单例） | 生产 | 由 starter 的 `RepositoryHolderContextRegister` 注册 8 个依赖；操作人读取委托 `GatewayContext`；记录保存委托 `FlowRecordService` |
-| `MockRepositoryHolder`（`mock/` 包） | Mock 沙箱 | 构造时 new 出 9 个内存仓储 + `FlowRecordService`/`WorkflowService`，每个 Mock 实例独立一份（见 [Mock 模式](./mock-mode.md)） |
+| `MockRepositoryHolder`（`mock/` 包） | Mock 沙箱 | 构造时 new 出 10 个内存仓储 + `FlowRecordService`/`WorkflowService`，每个 Mock 实例独立一份（见 [Mock 模式](./mock-mode.md)） |
 
 ## 2. 仓储接口（13 个）
 
@@ -98,6 +104,7 @@ public interface FlowRecordRepository {
 public interface FlowTodoRecordRepository {
     void saveAll(List<FlowTodoRecord> margeRecords);
     FlowTodoRecord getByTodoKey(String key);
+    List<FlowTodoRecord> findByKeys(List<String> keys);
     void delete(FlowTodoRecord margeRecord);
     void save(FlowTodoRecord margeRecord);
 }
@@ -116,6 +123,8 @@ public interface FlowTodoMergeRepository {
 public interface FlowOperatorAssignmentRepository {
     void save(String processId, String nodeId, List<Long> operatorIds);   // 幂等，已存在则覆盖
     List<Long> findOperatorIds(String processId, String nodeId);          // 不存在时返回空列表
+    void saveOperators(String processId, String nodeId, List<OperatorKey> operators); // 含身份
+    List<OperatorKey> findOperators(String processId, String nodeId);                  // 含身份
 }
 
 /** 节点视图 JS 持久化（⚠️ infra 不提供实现，必须由业务方提供） */
@@ -153,7 +162,7 @@ public interface UrgeIntervalRepository {
     void save(UrgeInterval urgeInterval);
 }
 
-/** 二次发起来源记录（issue #272） */
+/** 二次发起来源记录 */
 public interface FlowReissueRepository {
     void save(FlowReissueRecord record);
     List<FlowReissueRecord> findBySourceRecordId(long sourceRecordId);
@@ -162,7 +171,7 @@ public interface FlowReissueRepository {
 }
 ```
 
-## 3. JPA 实现（`flow-engine-starter-infra`）
+## 3. JPA 实现（`flow-engine-starter-infra-db`）
 
 ### 3.1 自动装配
 
@@ -217,32 +226,24 @@ Spring Data 仓储接口位于 `jpa/` 包，全部继承外部 `FastRepository`�
 
 保存统一走 `FlowRecordSaveService.saveAll()`，单次调用按 `saveRecords → saveTodoMargeRecords → removeTodoMergeRecords` 顺序执行。
 
-## 5. 脚本持久化（业务方必须提供）
+## 5. 脚本持久化（由 `springboot-script-starter` 提供）
 
-来自外部 `springboot-starter-script` 的 SPI：
+流程定义的脚本字段是 `FlowScriptRef`（key + content），落库 JSON 只写 key，正文统一存 `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`）。
 
-| SPI | 方法 | 注册方式 |
+| 事项 | 提供方 | 接入方式 |
 |---|---|---|
-| `GroovyScriptRepository` | `save / delete / get(String key)` | `GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(...)` |
-| `TempGroovyScriptRepository` | `get / save / delete / find(PageRequest)` | `TempGroovyScriptRepositoryContext.getInstance().setTempGroovyScriptRepository(...)` |
+| `t_script_key` 实体与 JDBC 仓储 | `springboot-script-starter` | 引入 starter 后自动装配并注册到 `ScriptKeyRefContext` |
+| 元数据（12 类脚本） | `flow-engine-starter-infra-script` | `ScriptMetadataProvider` Bean 注册 `FlowScriptTypes.metadata()` |
+| key 规则 | `flow-engine-starter-infra-script` | 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
+| REST | `springboot-script-starter` | `/api/script`；兼容 `/api/groovy-script/*` |
 
-参考实现（`flow-engine-example/.../repository/impl/`）：
+表结构见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)。流程侧只读写 `t_script_key`；`t_groovy_script` / `t_groovy_script_temp` 仅保留历史数据。
 
-```java
-@Repository
-public class GroovyScriptRepositoryImpl implements GroovyScriptRepository, InitializingBean {
-    private final GroovyScriptEntityRepository repository;
-    // ...
-    @Override
-    public void afterPropertiesSet() {
-        GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(this);
-    }
-}
-```
+业务方无需实现 `GroovyScriptRepository` / `TempGroovyScriptRepository`。
 
 ## 6. 替换存储
 
-- **引入 `flow-engine-starter-infra`**：开箱即用（推荐）。
+- **引入 `flow-engine-starter-infra-db` + `flow-engine-starter-infra-script`**：开箱即用（`flow-engine-starter` 已聚合两者，推荐直接引入 starter）。
 - **不引入 infra**：自行实现 12 个有 JPA 实现的仓储接口 + `NodeViewJavaScriptRepository`（共 13 个）为 Spring Bean 即可。starter 的 `RepositoryHolderContextRegister` 会自动注入。framework 测试包（`src/test/java/com/codingapi/flow/repository/`）提供了一套内存实现可作参考。
 
 ## 7. 离线/最小装配（脱离 Spring）
@@ -258,4 +259,8 @@ RepositoryHolderContext.getInstance().register(
         subProcessRepository, flowReissueRepository);
 // 2. 注册操作人网关
 GatewayContext.getInstance().setFlowOperatorGateway(userGateway);
+// 3. 注册脚本 Gateway（无 starter 时）
+FlowScriptGatewayContext.getInstance().register(executorGateway, repositoryGateway);
+// executorGateway：FlowScriptExecutorGateway 实现
+// repositoryGateway：FlowScriptRepositoryGateway 实现（infra-script 或自定义）
 ```

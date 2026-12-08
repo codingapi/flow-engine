@@ -18,7 +18,7 @@ Flow Engine 是一个基于 Java 17 和 Spring Boot 3.5.9 构建的企业级工�
 - **Groovy 脚本扩展** - 支持发起人动态匹配、审批人加载、条件判断、自定义操作等
 - **多人审批模式** - 顺序审批、会签审批（可配置比例）、或签审批、随机审批
 - **子流程支持** - 子流程节点挂载，支持子流程结果回传与重置机制
-- **层次化节点结构** - 通过blocks属性实现节点间的层次关系，不再使用独立的边关系
+- **层次化节点结构** - 通过 blocks 属性实现节点间的层次关系，不维护独立边列表
 - **线程安全** - 脚本运行时使用细粒度同步锁，支持不同脚本并发执行
 - **自动资源清理** - 双重清理机制（阈值触发 + 定时清理）避免内存泄漏
 - **完善的异常体系** - 基于 RuntimeException 的框架异常层次结构
@@ -29,9 +29,12 @@ Flow Engine 是一个基于 Java 17 和 Spring Boot 3.5.9 构建的企业级工�
 flow-engine
 ├── flow-engine-framework      # 核心流程引擎框架
 ├── flow-engine-starter        # Spring Boot 自动配置入口
-├── flow-engine-starter-api    # REST API 层（命令操作：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset，含节点视图脚本接口）
-├── flow-engine-starter-infra  # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
-├── flow-engine-starter-query  # 查询层（流程记录与流程定义只读 API）
+├── flow-engine-starter-interface/    # 接口层父模块
+│   ├── api/                           # REST API 层（命令操作，含节点视图脚本接口）
+│   └── query/                         # 查询层（流程记录与流程定义只读 API）
+├── flow-engine-starter-infra/        # 基础设施父模块
+│   ├── db/                           # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
+│   └── script/                       # 脚本执行/存储 Gateway 实现（t_script_key）
 ├── flow-engine-example        # 示例应用（H2/达梦数据库、JWT 认证、端口 8090）
 └── flow-frontend              # 前端项目（独立 Git 仓库，PC + 移动端，详见下文“前端模块架构”）
 ```
@@ -46,15 +49,15 @@ flow-engine
 | `node` | 19 种流程节点、节点工厂与节点助手 |
 | `action` | 9 种流程动作与动作工厂 |
 | `strategy` | 策略层：15 种节点策略 + 2 种工作流策略 |
-| `script` | Groovy 脚本系统：9 种节点脚本、3 种动作脚本、运行时、注册表、工厂 |
-| `transfer` | 流程定义导入导出（旧版 Schema 兼容、脚本迁移） |
+| `script` | Groovy 脚本系统：12 类脚本元数据、REF 模型、运行时与注册表 |
+| `transfer` | 流程定义导入导出（Schema 兼容与脚本迁移） |
 | `service` | 业务服务层：FlowService 事务门面 + 各流程操作独立服务（创建 / 动作 / 撤销 / 删除 / 催办 / 详情 / 子流程重置等） |
 | `query` | 流程记录查询服务 |
 | `manager` | 管理器层：动作、节点、策略、操作者管理 |
 | `session` | 执行上下文：FlowSession、FlowAdvice、IRepositoryHolder |
 | `record` | 流程记录：FlowRecord、FlowTodoRecord、FlowTodoMerge |
 | `repository` | 13 个仓储接口（持久化抽象，由 infra 模块实现） |
-| `event` | 9 种流程事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销 / 删除 / 减签 / 子流程重置 |
+| `event` | 12 种流程事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销 / 删除 / 减签 / 子流程重置 / 二次发起 / 保存 / 强制同步 |
 | `exception` | 框架异常体系：异常基类 + 6 种具体异常（验证 / 未找到 / 状态 / 权限 / 执行 / 导入导出） |
 | `form` | 表单系统：字段定义、数据校验、字段权限、值转换 |
 | `builder` | 6 种构建器（流程、节点、动作、策略、字段权限、节点映射） |

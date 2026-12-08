@@ -50,7 +50,7 @@ content_hash: 4337f32a692b35e73142c95e71e0722d160cd27c558ac9dc1bbad8017d007b60
 | `FlowNodeManager` | 节点查找与下一节点计算 |
 | `ActionManager` | 管理节点上的动作列表 |
 | `NodeStrategyManager` | 管理节点上的策略列表 |
-| `OperatorManager` | 管理节点的操作者列表 |
+| `OperatorManager` | 参与人集合：判断操作者是否在集合中 |
 | `WorkflowStrategyManager` | 管理工作流级策略列表 |
 
 ## 使用实例

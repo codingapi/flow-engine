@@ -33,7 +33,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ## 2. 命令操作（`/api/cmd/record`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
 
 | 方法 | 路径 | 请求体/参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ### 2.1 异常触发（`errorTrigger`）的三种语义
 
-`ErrorThrow` 按脚本返回值分流，历史写法保持兼容：
+`ErrorThrow` 按脚本返回值分流，兼容以下写法：
 
 | 脚本返回 | 类型 | 提交时行为 |
 |---|---|---|
@@ -62,30 +62,30 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ## 3. 流程设计（`/api/cmd/workflow`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/WorkflowController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/WorkflowController.java`
 
 | 方法 | 路径 | 请求体/参数 | 响应 | 说明 |
 |---|---|---|---|---|
 | GET | `/api/cmd/workflow/meta` | query `id`（workCode） | `SingleResponse<WorkflowMeta>` | 流程元数据（子流程配置下拉使用） |
-| GET | `/api/cmd/workflow/load` | query `id` | `SingleResponse<JSONObject>` | 加载流程 JSON |
-| POST | `/api/cmd/workflow/save` | `JSONObject`（Flow JSON） | `Response` | 保存流程（带 `versionName` 时创建版本） |
-| POST | `/api/cmd/workflow/create` | — | `SingleResponse<JSONObject>` | 创建空流程（开始+结束节点） |
-| POST | `/api/cmd/workflow/import` | `{ "file": "<flow json>" }` | `SingleResponse<String>` | 导入流程，返回 workId |
+| GET | `/api/cmd/workflow/load` | query `id` | `SingleResponse<JSONObject>` | 加载设计器 JSON，脚本字段为 `{key, content}` |
+| POST | `/api/cmd/workflow/save` | `JSONObject`（设计器 JSON） | `SingleResponse<JSONObject>` | 保存流程（带 `versionName` 时创建版本），返回回填 key 后的设计器 JSON |
+| POST | `/api/cmd/workflow/create` | — | `SingleResponse<JSONObject>` | 创建空流程（开始+结束节点，脚本字段为 `{key, content}`，不写脚本行） |
+| POST | `/api/cmd/workflow/import` | `{ "file": "<flow json>", "mode": "INCREMENTAL \| REPLACE" }` | `SingleResponse<String>` | 导入流程（默认增量），返回 workId |
 | GET | `/api/cmd/workflow/export` | query `id` | 文件下载 | 导出流程 JSON |
 | POST | `/api/cmd/workflow/remove` | `IdRequest` | `Response` | 删除流程 |
 | POST | `/api/cmd/workflow/changeState` | `IdRequest` | `Response` | 启用/停用流程 |
 | POST | `/api/cmd/workflow/changeVersion` | `IdRequest`（versionId） | `Response` | 切换当前版本 |
 | POST | `/api/cmd/workflow/deleteVersion` | `IdRequest`（versionId） | `Response` | 删除版本 |
 | POST | `/api/cmd/workflow/updateVersionName` | `WorkflowUpdateVersionNameRequest` | `Response` | 更新版本名 |
-| POST | `/api/cmd/workflow/create-node` | `NodeCreateRequest{ type }` | `SingleResponse<Map>` | 创建设计器节点（块节点自动带 2 个分支） |
-| POST | `/api/cmd/workflow/create-custom-action` | — | `SingleResponse<Map>` | 创建自定义动作默认配置 |
+| POST | `/api/cmd/workflow/create-node` | `NodeCreateRequest{ type }` | `SingleResponse<Map>` | 创建设计器节点（块节点自动带 2 个分支，脚本字段为 `{key, content}`） |
+| POST | `/api/cmd/workflow/create-custom-action` | — | `SingleResponse<Map>` | 创建自定义动作默认配置（脚本字段为 `{key, content}`） |
 | POST | `/api/cmd/workflow/mock` | — | `SingleResponse<String>` | 创建 Mock 沙箱，返回 mockKey（需流程管理员） |
 | POST | `/api/cmd/workflow/cleanMock` | `IdRequest` | `Response` | 清理 Mock 沙箱 |
 | GET | `/api/cmd/workflow/exists` | query `code` | `SingleResponse<Boolean>` | 判断流程编码是否存在 |
 
 ## 4. 查询（`/api/query/record`）
 
-`flow-engine-starter-query/src/main/java/com/codingapi/flow/query/controller/FlowRecordQueryController.java`
+`flow-engine-starter-interface/query/src/main/java/com/codingapi/flow/query/controller/FlowRecordQueryController.java`
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -93,15 +93,17 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | GET | `/api/query/record/todo` | `SearchRequest` + 身份参数（见下） | `MultiResponse<FlowRecordContent>` | 我的待办（默认跨身份） |
 | GET | `/api/query/record/notify` | 同上 | `MultiResponse<FlowRecordContent>` | 我的抄送（默认跨身份） |
 | GET | `/api/query/record/done` | 同上 | `MultiResponse<FlowRecordContent>` | 我的已办（默认跨身份） |
-| GET | `/api/query/record/running` | `FlowInstanceQueryRequest`：`workCode`（必填）/ `title` / `current` / `pageSize` | `MultiResponse<FlowRecordContent>` | 指定流程编码下运行中的实例（强制同步选择范围，issue #281） |
+| GET | `/api/query/record/running` | `FlowInstanceQueryRequest`：`workCode`（必填）/ `title` / `current` / `pageSize` | `MultiResponse<FlowRecordContent>` | 指定流程编码下运行中的实例（强制同步选择范围） |
 
-查询身份范围（`todo` / `done` / `notify` 通用，issue #297）：
+查询身份范围（`todo` / `done` / `notify` 通用）：
 
 | 参数 | 取值 | 默认 | 说明 |
 |---|---|---|---|
 | `identityScope` | `ALL` / `LOCKED` | `ALL` | `ALL` 只按人员过滤（跨身份全量）；`LOCKED` 追加 `coalesce(identity,'') = :identity` |
 | `lockIdentity` | `true` / `false` | `false` | 等价写法，`identityScope` 存在时以 `identityScope` 为准 |
 | `operatorIdentity` | 任意合法身份 | 登录操作者身份 | 仅作为身份上下文，`ALL` 下不影响返回结果 |
+
+同名请求头 `X-Identity-Scope` / `X-Lock-Identity` 优先于上述查询参数；`operatorIdentity` 同样接受请求头 `X-Operator-Identity`。
 
 非法 `identityScope` 值在入口即报 `validation.parameter.identityScope`，避免拼写错误静默放宽范围。
 
@@ -119,38 +121,66 @@ public interface FlowRecordQueryService {
     default Page<FlowRecordContent> findTodoRecordPage(long userId, String identity, PageRequest request) { ... }
     default Page<FlowRecordContent> findNotifyRecordPage(long userId, String identity, PageRequest request) { ... }
     default Page<FlowRecordContent> findDoneRecordPage(long userId, String identity, PageRequest request) { ... }
+
+    Page<FlowRecordContent> findRunningInstancePage(String workCode, String title, PageRequest request);
 }
 ```
 
 ## 5. 流程查询（`/api/query/workflow`）
 
-`flow-engine-starter-query/src/main/java/com/codingapi/flow/query/controller/WorkflowQueryController.java`（直接基于 infra 的 JPA 仓储）
+`flow-engine-starter-interface/query/src/main/java/com/codingapi/flow/query/controller/WorkflowQueryController.java`（直接基于 infra 的 JPA 仓储）
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
 | GET | `/api/query/workflow/list` | `SearchRequest` | `MultiResponse<WorkflowEntity>` | 流程列表 |
 | GET | `/api/query/workflow/options` | — | `MultiResponse<WorkflowOption>` | 流程下拉选项 |
 | GET | `/api/query/workflow/versions` | query `id`（workId） | `MultiResponse<WorkflowVersionOption>` | 流程版本列表 |
+| GET | `/api/query/workflow/permission/forceSync` | — | `SingleResponse<Boolean>` | 当前用户是否可执行「强制同步运行中实例」（仅流程管理员） |
 
 ## 6. 节点视图脚本（`/api/cmd/node-view`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/NodeViewJavaScriptController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/NodeViewJavaScriptController.java`
 
 | 方法 | 路径 | 参数/请求体 | 说明 |
 |---|---|---|---|
 | GET | `/api/cmd/node-view/getScript` | query `key` | 按缓存 key 获取节点视图 JS 内容 |
 | POST | `/api/cmd/node-view/save` | JSON 请求体 | 保存节点视图 JS（`NodeViewJavaScript`，持久化经 `NodeViewJavaScriptRepository`） |
 
-## 7. Groovy 脚本接口（`/api/groovy-script`）
+## 7. 脚本接口（`/api/script`）
 
-由外部依赖 `springboot-starter-script` 自动注册（`GroovyScriptController`）：
+由 `springboot-script-starter` 自动注册，流程侧只依赖 `FlowScriptRepositoryGateway` / `FlowScriptExecutorGateway`。
 
-| 方法 | 路径 | 请求体 | 说明 |
+### 7.1 脚本内容与编译
+
+| 方法 | 路径 | 请求体/参数 | 说明 |
 |---|---|---|---|
-| POST | `/api/groovy-script/compile` | `{ cache, script }` | 编译脚本 |
-| GET | `/api/groovy-script/getScript?key=` | query | 获取脚本内容 |
-| GET | `/api/groovy-script/getMetadata?key=` | query | 获取脚本元数据（`GroovyMetadata`） |
-| POST | `/api/groovy-script/save` | `{ key, script }` | 保存脚本（临时 → 正式） |
+| GET | `/api/script/{key}` | path `key` | 读取脚本正文 |
+| POST | `/api/script` | `{ type, key?, content }` | 保存脚本：无 key 新建（框架生成 key），有 key 覆盖正文 |
+| POST | `/api/script/draft` | `{ type, key?, content }` | 保存草稿；流程设计器不调用 |
+| POST | `/api/script/{key}/publish` | path `key` | 立即发布草稿；重复发布不报错 |
+| POST | `/api/script/compile` | `{ content, cache }` | 语法校验，不落库 |
+| POST | `/api/script/execute` | `{ type, content, binds, args }` | 按元数据执行脚本 |
+
+### 7.2 脚本元数据
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/script/metadata` | 全部元数据 |
+| GET | `/api/script/metadata/{type}` | 指定 `metaType` 的元数据（方法名、返回类型、请求对象、绑定） |
+| GET | `/api/script/metadata/{type}/schema` | 指定 `metaType` 的参数 JSON Schema（编辑器变量提示） |
+
+### 7.3 兼容接口（`/api/groovy-script`）
+
+兼容层默认开启，供既有前端与 curl 调用：
+
+| 方法 | 路径 | 请求体/参数 | 说明 |
+|---|---|---|---|
+| POST | `/api/groovy-script/compile` | `{ script, cache }` | 编译脚本 |
+| GET | `/api/groovy-script/getScript` | query `key` | 获取脚本正文 |
+| GET | `/api/groovy-script/getMetadata` | query `key` | 按 key 获取元数据 |
+| POST | `/api/groovy-script/save` | `{ key, script }` | 保存脚本（只覆盖已存在的 key） |
+
+> 流程设计器使用 `/api/script/compile` 与 `/api/script/metadata/{type}`；脚本正文随流程定义一起提交，不按 key 即时保存。
 
 ## 8. 请求/响应结构
 
@@ -161,6 +191,8 @@ public interface FlowRecordQueryService {
   "workCode": "leave_flow",
   "actionId": "开始节点 SAVE 动作 id",
   "formData": { "days": 3, "reason": "年假" },
+  "workTitle": "张三的请假申请",
+  "parentRecordId": 0,
   "operatorId": 1001,
   "operatorIdentity": "department1",
   "operatorSelectMap": { "approvalNodeId": [1002, 1003] },
@@ -168,6 +200,8 @@ public interface FlowRecordQueryService {
 }
 ```
 
+- `workTitle`：流程实例标题；为空时回落到流程定义标题。
+- `parentRecordId`：子流程父记录 id，由引擎在创建子流程时赋值；外部发起保持 0。
 - `operatorIdentity`：本次发起身份，落库到 `create_operator_identity`（REST 层实际以请求头 `X-Operator-Identity` 优先）。
 - `operatorSelectMap`：发起人设定操作人（`OperatorLoadStrategy.INITIATOR_SELECT` 节点），key 为节点 id，value 为操作人 id 列表（默认身份）。
 - `operatorSelectOperators`：携带身份的同一能力，元素为 `(operatorId, identity)`；**优先于** `operatorSelectMap`，同一人员的两个身份不会被合并。
@@ -185,6 +219,7 @@ public interface FlowRecordQueryService {
     "operatorId": 1001,
     "operatorIdentity": "department1",
     "forwardOperatorIds": [1002],
+    "manualNodeId": "人工选择分支节点 id",
     "backNodeId": "退回目标节点 id",
     "operatorSelectMap": {},
     "operatorSelectOperators": {}
@@ -213,6 +248,37 @@ public interface FlowRecordQueryService {
 
 - 重置不属于审批动作，不经过 `/action` 接口；仅当子流程节点开启 `resettable` 能力且当前待办位于其下游时可调用。
 - 无需指定子流程节点：由选中实例流程id定位其所属聚合组，选中实例须同属一个已放行且未取代的聚合组。
+
+### `FlowReissueRequest`（已完成流程二次发起）
+
+```json
+{
+  "sourceRecordId": 789,
+  "operatorId": 1001,
+  "operatorIdentity": "department1",
+  "formData": { "days": 3 },
+  "advice": "补充材料后重新发起"
+}
+```
+
+- `sourceRecordId` 必须是已正常完成的流程记录；源记录只读，不迁移、不作废；
+- `formData` 为空时复制源记录表单；
+- `operatorId` 与 `operatorIdentity` 由接口层按当前会话覆盖。
+
+### `FlowForceSyncRequest`（强制同步运行中实例）
+
+```json
+{
+  "workCode": "leave_flow",
+  "processIds": ["选中同步的流程实例 processId"],
+  "operatorId": 1001,
+  "operatorIdentity": "department1"
+}
+```
+
+- 仅流程管理员可调用；
+- 只换绑选中实例的运行时快照，未选中的实例保持原快照；
+- 同步前校验选中实例结构与最新设计一致。
 - 流程详情 `FlowContent.resetSubProcess` 标识字段表明当前记录是否具备该能力，前端据此提供交互。
 
 ### `ActionResponse`
@@ -264,8 +330,8 @@ createTime / todoKey / margeCount / mergeable
 recordId / timeoutTime / recordState / flowState / notify
 ```
 
-> `currentOperator*` 是待办**归属人**（办结后不变）；`handleOperator*` 是**实际办理人**（办结动作写入，issue #306）。
-> 已办列表展示「谁以什么身份办理」应优先取 `handleOperator*`，历史数据为空时回退 `currentOperator*`。
+> `currentOperator*` 是待办**归属人**（办结后不变）；`handleOperator*` 是**实际办理人**（办结动作写入）。
+> 已办列表展示「谁以什么身份办理」应优先取 `handleOperator*`，该字段为空时回退 `currentOperator*`。
 
 ## 9. 响应包装
 

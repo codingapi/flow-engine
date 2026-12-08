@@ -268,7 +268,7 @@ class FlowIssue235AnyAuditRejectTest {
                 .filter(action -> ActionType.REJECT.name().equals(action.type()))
                 .map(RejectAction.class::cast)
                 .findFirst().orElseThrow()
-                .getScript().getScript();
+                .getScript().getScript().key();
 
         // when：创建运行时快照
         WorkflowRuntime workflowRuntime = new WorkflowRuntime(workflow);

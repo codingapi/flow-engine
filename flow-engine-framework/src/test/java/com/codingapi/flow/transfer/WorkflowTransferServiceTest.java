@@ -1,5 +1,6 @@
 package com.codingapi.flow.transfer;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
@@ -27,9 +28,10 @@ import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
-import com.codingapi.springboot.script.GroovyScript;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
-import com.codingapi.springboot.script.scanner.GroovyScriptAnnotationScannerUtils;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.ref.FlowScriptRefs;
+import com.codingapi.script.context.ScriptMetadataContext;
+import com.codingapi.script.domain.ScriptMetadata;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -45,6 +47,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -98,9 +101,8 @@ class WorkflowTransferServiceTest {
         Set<String> sourceKeys = sourceScripts.keySet();
         Set<String> importedKeys = importedPackage.getJSONObject("groovyScripts").keySet();
         Set<String> importedScriptTypes = importedKeys.stream()
-                .map(GroovyScriptCacheContext.getInstance()::getGroovyScript)
-                .filter(script -> script != null && script.getTypeTwo() != null)
-                .map(GroovyScript::getTypeTwo)
+                .map(key -> TestScriptSupport.repository().metaTypeOf(key))
+                .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());
 
         assertAll("增量导入结果",
@@ -119,17 +121,19 @@ class WorkflowTransferServiceTest {
                         scriptContentFrequency(importedPackage.getJSONObject("groovyScripts")),
                         "新旧脚本key不同，但全部正文及重复次数必须一致"),
                 () -> assertTrue(importedScriptTypes.containsAll(Set.of(
-                                "router-script", "node-title", "condition", "trigger",
-                                "sub-process", "sub-process-result", "operator-load",
-                                "operator-match", "error-trigger", "action-display",
-                                "action-custom", "action-reject")),
+                                FlowScriptTypes.ROUTER, FlowScriptTypes.NODE_TITLE, FlowScriptTypes.CONDITION,
+                                FlowScriptTypes.TRIGGER, FlowScriptTypes.SUB_PROCESS, FlowScriptTypes.SUB_PROCESS_RESULT,
+                                FlowScriptTypes.OPERATOR_LOAD, FlowScriptTypes.OPERATOR_MATCH, FlowScriptTypes.ERROR_TRIGGER,
+                                FlowScriptTypes.ACTION_DISPLAY, FlowScriptTypes.ACTION_CUSTOM, FlowScriptTypes.ACTION_REJECT)),
                         "正文Schema虽不携带脚本元数据，导入器仍须重建全部脚本类型"));
 
         for (String key : importedKeys) {
-            GroovyScript script = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-            assertNotNull(script, "每个新key都必须有持久化脚本对象");
-            assertNotNull(script.getMethod(), "脚本执行方法元数据必须被重建");
-            assertNotNull(script.getReturnType(), "脚本返回类型元数据必须被重建");
+            String metaType = TestScriptSupport.repository().metaTypeOf(key);
+            assertNotNull(metaType, "每个新key都必须有持久化脚本对象");
+            ScriptMetadata metadata = ScriptMetadataContext.getInstance().getByType(metaType);
+            assertNotNull(metadata, "每个脚本类型必须有执行元数据");
+            assertNotNull(metadata.getMethod(), "脚本执行方法元数据必须被重建");
+            assertNotNull(metadata.getReturnType(), "脚本返回类型元数据必须被重建");
         }
     }
 
@@ -137,10 +141,11 @@ class WorkflowTransferServiceTest {
      * 测试目标：验证替换导入只保留目标流程身份，其余版本配置来自导入包。
      * 前置条件：目标环境存在同workCode但结构完全不同的单版本流程。
      * 执行步骤：将复杂三版本迁移包以REPLACE方式导入目标环境。
-     * 期望断言：目标workId/workCode不变，旧脚本清理，复杂版本和配置ID完整落入。
+     * 期望断言：目标workId/workCode不变，已有脚本行不被删除（脚本框架按 key upsert），
+     * 复杂版本和配置ID完整落入。
      */
     @Test
-    void shouldReplaceExistingWorkflowAndRemoveOldVersionScripts() {
+    void shouldReplaceExistingWorkflowWithoutDeletingOldScriptRows() {
         MyFlowServiceFactory sourceFactory = new MyFlowServiceFactory();
         User sourceOperator = saveOperator(sourceFactory, 2001, "源环境管理员");
         Workflow source = createComplexThreeVersionWorkflow(sourceFactory, sourceOperator, WORK_CODE);
@@ -169,8 +174,8 @@ class WorkflowTransferServiceTest {
                 () -> assertEquals(collectConfigurationIds(sourcePackage.getJSONArray("versions")),
                         collectConfigurationIds(replacedPackage.getJSONArray("versions"))),
                 () -> assertTrue(oldTargetScriptKeys.stream()
-                        .allMatch(key -> GroovyScriptCacheContext.getInstance().getGroovyScript(key) == null),
-                        "被替换版本的旧脚本必须从仓储和缓存清理"));
+                        .allMatch(key -> TestScriptSupport.repository().load(key) != null),
+                        "REPLACE 只替换定义，不物理删除已有脚本行"));
     }
 
     /**
@@ -197,6 +202,27 @@ class WorkflowTransferServiceTest {
                 () -> assertNotEquals(source.getId(), importedId),
                 () -> assertEquals(WORK_CODE, imported.getCode()),
                 () -> assertEquals(3, targetFactory.workflowVersionRepository.findVersion(importedId).size()));
+    }
+
+    /**
+     * 测试目标：导出 JSON 不出现 Fastjson 的 $ref 冗余（issue #339）。
+     * 前置条件：流程包含空 actions / strategies / fieldPermissions 等集合。
+     * 执行步骤：导出流程并检查原始 JSON 文本。
+     * 期望断言：文本中不存在 {@code "$ref"}，导入后结构保持一致。
+     */
+    @Test
+    void shouldExportWorkflowWithoutFastjsonRef() {
+        MyFlowServiceFactory factory = new MyFlowServiceFactory();
+        User operator = saveOperator(factory, 6001, "导出规范管理员");
+        Workflow workflow = createComplexThreeVersionWorkflow(factory, operator, WORK_CODE);
+
+        String exported = factory.workflowService.exportWorkflow(workflow.getId());
+
+        assertFalse(exported.contains("\"$ref\""),
+                "空集合共享单例会让 Fastjson 输出 $ref，导出文件对非 Fastjson 解析器不可读");
+        String importedId = factory.workflowService.importWorkflow(
+                toDataUrl(exported), operator, WorkflowImportMode.INCREMENTAL);
+        assertNotNull(factory.workflowService.getWorkflowById(importedId));
     }
 
     /**
@@ -241,8 +267,7 @@ class WorkflowTransferServiceTest {
         List<WorkflowVersion> versions = factory.workflowVersionRepository.findVersion(workflow.getId());
 
         Set<String> designScriptKeys = workflowScriptKeys(versions);
-        designScriptKeys.addAll(
-                GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow).getKeys());
+        designScriptKeys.addAll(FlowScriptRefs.keys(workflow));
         WorkflowRuntime runtime = new WorkflowRuntime(workflow);
         factory.workflowService.saveWorkflowRuntime(runtime);
         Map<String, String> runtimeScripts = new HashMap<>(runtime.getScripts());
@@ -257,7 +282,7 @@ class WorkflowTransferServiceTest {
                 () -> assertNull(factory.workflowRepository.getById(workflow.getId())),
                 () -> assertTrue(factory.workflowVersionRepository.findVersion(workflow.getId()).isEmpty()),
                 () -> assertTrue(designScriptKeys.stream()
-                                .allMatch(key -> GroovyScriptCacheContext.getInstance().getGroovyScript(key) == null),
+                                .allMatch(key -> TestScriptSupport.repository().load(key) == null),
                         "所有历史版本和主流程的Groovy脚本都必须物理删除并清理缓存"),
                 () -> assertNotNull(retainedRuntime, "删除流程不能联动删除运行时"),
                 () -> assertEquals(runtimeScripts, retainedRuntime.getScripts(),
@@ -408,8 +433,7 @@ class WorkflowTransferServiceTest {
 
     private Set<String> workflowScriptKeys(List<WorkflowVersion> versions) {
         Set<String> keys = new HashSet<>();
-        versions.forEach(version -> keys.addAll(
-                GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(version).getKeys()));
+        versions.forEach(version -> keys.addAll(FlowScriptRefs.keys(version)));
         return keys;
     }
 

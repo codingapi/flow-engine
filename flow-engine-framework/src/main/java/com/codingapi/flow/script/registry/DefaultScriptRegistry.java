@@ -1,74 +1,72 @@
 package com.codingapi.flow.script.registry;
 
 import com.codingapi.flow.script.ScriptDefaultConstants;
-import com.codingapi.flow.script.factory.FlowGroovyScriptFactory;
 
 /**
- * 默认脚本注册实现
+ * 默认脚本注册实现。
  * <p>
- * 当用户未自定义脚本时，使用此默认实现返回 {@link ScriptDefaultConstants} 中定义的脚本。
+ * 返回的是<b>脚本正文</b>（不是 key）：REF 模式下新脚本在保存流程定义时才生成 key，
+ * 设计器新建节点/分支时只携带正文，避免为默认脚本预先写库。
  */
 public class DefaultScriptRegistry implements IScriptRegistry {
 
-
     @Override
     public String getRouterScript() {
-        return FlowGroovyScriptFactory.createRouterScript(ScriptDefaultConstants.SCRIPT_DEFAULT_ROUTER).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_ROUTER;
     }
 
     @Override
     public String getNodeTitleScript() {
-        return FlowGroovyScriptFactory.createNodeTitleScript(ScriptDefaultConstants.SCRIPT_DEFAULT_NODE_TITLE).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_NODE_TITLE;
     }
 
     @Override
     public String getConditionScript() {
-        return FlowGroovyScriptFactory.createConditionScript(ScriptDefaultConstants.SCRIPT_DEFAULT_CONDITION).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_CONDITION;
     }
 
     @Override
     public String getTriggerScript() {
-        return FlowGroovyScriptFactory.createTriggerScript(ScriptDefaultConstants.SCRIPT_DEFAULT_TRIGGER).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_TRIGGER;
     }
 
     @Override
     public String getSubProcessScript() {
-        return FlowGroovyScriptFactory.createSubProcessScript(ScriptDefaultConstants.SCRIPT_DEFAULT_SUB_PROCESS).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_SUB_PROCESS;
     }
 
     @Override
     public String getSubProcessResultScript() {
-        return FlowGroovyScriptFactory.createSubProcessResultScript(
-                ScriptDefaultConstants.SCRIPT_DEFAULT_SUB_PROCESS_RESULT).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_SUB_PROCESS_RESULT;
     }
 
     @Override
     public String getOperatorLoadScript() {
-        return FlowGroovyScriptFactory.createOperatorLoadScript(ScriptDefaultConstants.SCRIPT_DEFAULT_OPERATOR_LOAD).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_OPERATOR_LOAD;
     }
 
     @Override
     public String getOperatorMatchScript() {
-        return FlowGroovyScriptFactory.createOperatorMatchScript(ScriptDefaultConstants.SCRIPT_DEFAULT_OPERATOR_MATCH).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_OPERATOR_MATCH;
     }
 
     @Override
     public String getErrorTriggerScript() {
-        return FlowGroovyScriptFactory.createErrorTriggerScript(ScriptDefaultConstants.SCRIPT_DEFAULT_ERROR_TRIGGER).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_ERROR_TRIGGER;
     }
 
     @Override
     public String getActionCustomScript() {
-        return FlowGroovyScriptFactory.createActionCustomScript(ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_CUSTOM).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_CUSTOM;
     }
 
     @Override
     public String getActionRejectScript() {
-        return FlowGroovyScriptFactory.createActionRejectScript(ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_REJECT).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_REJECT;
     }
 
     @Override
     public String getActionDisplayScript() {
-       return FlowGroovyScriptFactory.createActionDisplayScript(ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_DISPLAY).getKey();
+        return ScriptDefaultConstants.SCRIPT_DEFAULT_ACTION_DISPLAY;
     }
 }

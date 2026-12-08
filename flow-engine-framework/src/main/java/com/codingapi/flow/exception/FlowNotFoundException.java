@@ -93,4 +93,18 @@ public class FlowNotFoundException extends FlowException {
     public static FlowNotFoundException action(String actionId) {
         return new FlowNotFoundException("notFound.action.id", String.format("Action not found: %s", actionId));
     }
+
+    /**
+     * 模拟沙箱实例不存在或已过期（issue #338）。
+     * <p>
+     * Mock 实例是纯内存态，进程重启或超过 15 分钟未操作即失效；旧实现会静默回落到真实数据，
+     * 这里改为显式失败，避免用户在以为处于沙箱时误操作真实待办。
+     *
+     * @param mockKey mock key
+     * @return exception
+     */
+    public static FlowNotFoundException mockInstance(String mockKey) {
+        return new FlowNotFoundException("mock.instance.notFound",
+                String.format("Mock sandbox instance not found or expired: %s. Please create a new sandbox", mockKey));
+    }
 }

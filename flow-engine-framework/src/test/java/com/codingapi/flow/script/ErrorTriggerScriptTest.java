@@ -215,7 +215,7 @@ class ErrorTriggerScriptTest {
                             return [type:'prompt', message:'业务方自定义提示：请联系流程管理员'];
                         }
                         """;
-                return FlowGroovyScriptFactory.createErrorTriggerScript(script).getKey();
+                return script;
             }
         });
 

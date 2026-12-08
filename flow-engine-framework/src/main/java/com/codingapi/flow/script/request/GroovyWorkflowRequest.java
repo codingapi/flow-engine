@@ -2,8 +2,7 @@ package com.codingapi.flow.script.request;
 
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.workflow.Workflow;
-import com.codingapi.springboot.script.annotation.ScriptFunction;
-import com.codingapi.springboot.script.annotation.ScriptType;
+import com.codingapi.script.annotation.ScriptFunction;
 import lombok.AllArgsConstructor;
 
 /**
@@ -13,7 +12,6 @@ import lombok.AllArgsConstructor;
  *  }
  */
 @AllArgsConstructor
-@ScriptType(description = "流程发起请求验证对象")
 public class GroovyWorkflowRequest {
 
     private final IFlowOperator currentOperator;

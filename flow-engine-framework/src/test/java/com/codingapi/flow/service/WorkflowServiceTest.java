@@ -1,5 +1,6 @@
 package com.codingapi.flow.service;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.codingapi.flow.action.actions.PassAction;
 import com.codingapi.flow.action.actions.RejectAction;
 import com.codingapi.flow.builder.ActionBuilder;
@@ -20,13 +21,14 @@ import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -181,11 +183,15 @@ class WorkflowServiceTest {
         service.saveWorkflow(workflow);
 
         // then：脚本字段被替换为脚本key，且key可以取回原始脚本正文
-        String savedScriptKey = rejectAction.getScript().getScript();
+        FlowScriptRef savedScript = rejectAction.getScript().getScript();
+        String savedScriptKey = savedScript.key();
+        assertNotNull(savedScriptKey);
         assertNotEquals(inlineScript, savedScriptKey);
         assertTrue(!savedScriptKey.contains("def run"), "保存后的脚本字段应为脚本key而不是脚本正文");
-        assertEquals(inlineScript,
-                GroovyScriptCacheContext.getInstance().getGroovyScript(savedScriptKey).getScript());
+        String savedContent = savedScript.content() != null
+                ? savedScript.content()
+                : TestScriptSupport.repository().load(savedScriptKey).content();
+        assertEquals(inlineScript, savedContent);
     }
 
     private FlowForm formWithDescriptionField() {
@@ -231,6 +237,11 @@ class WorkflowServiceTest {
         @Override
         public Workflow getByCode(String code) {
             return null;
+        }
+
+        @Override
+        public List<Workflow> findAll() {
+            return List.of();
         }
 
         @Override
@@ -303,6 +314,11 @@ class WorkflowServiceTest {
 
         @Override
         public List<WorkflowVersion> findVersion(String workId) {
+            return List.of();
+        }
+
+        @Override
+        public List<WorkflowVersion> findAll() {
             return List.of();
         }
 

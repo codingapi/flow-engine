@@ -1,5 +1,9 @@
 package com.codingapi.flow.action.actions;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
@@ -75,12 +79,15 @@ public class CustomAction extends BaseAction {
         this.script = ((CustomAction) action).script;
     }
 
+    public void setScriptRef(FlowScriptRef ref) {
+        this.script = ref == null ? null : new ActionCustomScript(ref);
+    }
+
     public static CustomAction fromMap(Map<String, Object> data) {
         CustomAction action = BaseAction.fromMap(data, CustomAction.class);
-        String script = (String) data.get("script");
-        if (StringUtils.hasText(script)) {
-            action.script = new ActionCustomScript(script);
-        }
+        Object script = data.get("script");
+        action.setScriptRef(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.ACTION_CUSTOM, script, "CustomAction#script"));
         action.triggerFrontEvent = (String) data.get("triggerFrontEvent");
 
         return action;
@@ -91,7 +98,7 @@ public class CustomAction extends BaseAction {
     public Map<String, Object> toMap() {
         Map<String, Object> data = super.toMap();
         if (script != null) {
-            data.put("script", script.getScript());
+            data.put("script", FlowScriptJsonContext.getInstance().toJsonValue(script.getScript(), "CustomAction#script"));
             data.put("triggerType", script.getTriggerType());
         }
         if (triggerFrontEvent != null) {

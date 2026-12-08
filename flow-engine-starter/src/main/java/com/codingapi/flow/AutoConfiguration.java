@@ -15,6 +15,7 @@ import com.codingapi.flow.runner.FlowDelayTaskRunner;
 import com.codingapi.flow.service.FlowRecordService;
 import com.codingapi.flow.service.FlowService;
 import com.codingapi.flow.service.WorkflowService;
+import com.codingapi.flow.servlet.FlowExceptionHandlerResolver;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -34,6 +35,16 @@ public class AutoConfiguration {
     public OperatorIdentityConfigurer operatorIdentityConfigurer(FlowProperties flowProperties) {
         return new OperatorIdentityConfigurer(flowProperties);
     }
+
+    /**
+     * 流程异常透传：保证 FlowException 的 errCode / errMessage 不因异常被包装而丢失（issue #335）。
+     */
+    @Bean
+    @ConditionalOnMissingBean(FlowExceptionHandlerResolver.class)
+    public FlowExceptionHandlerResolver flowExceptionHandlerResolver() {
+        return new FlowExceptionHandlerResolver();
+    }
+
     @Bean
     public NodeViewJavaScriptCacheContextRegister nodeViewJavaScriptCacheContextRegister(NodeViewJavaScriptRepository nodeViewJavaScriptRepository){
         return new NodeViewJavaScriptCacheContextRegister(nodeViewJavaScriptRepository);

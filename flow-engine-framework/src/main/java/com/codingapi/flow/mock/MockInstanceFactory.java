@@ -1,5 +1,6 @@
 package com.codingapi.flow.mock;
 
+import com.codingapi.flow.exception.FlowNotFoundException;
 import com.codingapi.flow.gateway.FlowOperatorGateway;
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.mock.service.FlowRecordQueryMockService;
@@ -41,6 +42,20 @@ public class MockInstanceFactory {
         MockInstance mockInstance = this.cache.get(key);
         if (mockInstance != null) {
             mockInstance.updateExpiredTime();
+        }
+        return mockInstance;
+    }
+
+    /**
+     * 获取有效的模拟实例；不存在或已过期时显式失败，禁止静默回落到真实仓储（issue #338）。
+     *
+     * @param key mock key
+     * @return 模拟实例
+     */
+    public MockInstance getRequiredMockInstance(String key) {
+        MockInstance mockInstance = getMockInstance(key);
+        if (mockInstance == null) {
+            throw FlowNotFoundException.mockInstance(key);
         }
         return mockInstance;
     }

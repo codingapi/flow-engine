@@ -1,5 +1,9 @@
 package com.codingapi.flow.strategy.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.error.ErrorThrow;
 import com.codingapi.flow.script.node.ErrorTriggerScript;
@@ -28,14 +32,16 @@ public class ErrorTriggerStrategy extends BaseStrategy {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", errorTriggerScript.getScript());
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                errorTriggerScript.getScript(), "ErrorTriggerStrategy#script"));
         return map;
     }
 
     public static ErrorTriggerStrategy fromMap(Map<String, Object> map) {
         ErrorTriggerStrategy strategy = IMapConvertor.fromMap(map, ErrorTriggerStrategy.class);
         if (strategy == null) return null;
-        strategy.errorTriggerScript = new ErrorTriggerScript((String) map.get("script"));
+        strategy.errorTriggerScript = new ErrorTriggerScript(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.ERROR_TRIGGER, map.get("script"), "ErrorTriggerStrategy#script"));
         return strategy;
     }
 

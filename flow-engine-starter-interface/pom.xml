@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.codingapi.flow</groupId>
+        <artifactId>flow-engine-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>flow-engine-starter-interface</artifactId>
+    <packaging>pom</packaging>
+    <name>flow-engine-starter-interface</name>
+    <description>接口层父模块：聚合 api（命令 REST）与 query（查询 REST）</description>
+
+    <modules>
+        <module>api</module>
+        <module>query</module>
+    </modules>
+</project>

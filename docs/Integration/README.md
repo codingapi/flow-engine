@@ -8,22 +8,25 @@
 |------|------|----------|
 | `flow-engine-framework` | 核心引擎：节点/动作/策略/脚本/服务/仓储接口（Spring 无关的领域核心） | 只读，一般不改动 |
 | `flow-engine-starter` | Spring Boot 自动配置入口，把引擎单例与 Spring 容器打通 | 直接依赖 |
-| `flow-engine-starter-infra` | JPA 持久化实现（11 张 `t_flow_*` 表 + 12 个仓储实现） | 可直接依赖；也可自行实现仓储接口替换 |
-| `flow-engine-starter-api` | 命令 REST API（发起/审批/撤销/催办/删除 + 流程设计 CRUD） | 可选依赖 |
-| `flow-engine-starter-query` | 查询 REST API（待办/已办/抄送/全部列表） | 可选依赖 |
+| `flow-engine-starter-interface` | 接口层父模块（聚合 `api` / `query`） | 由 starter 聚合 |
+| `flow-engine-starter-interface/api` | 命令 REST API（发起/审批/撤销/催办/删除 + 流程设计 CRUD） | 可选依赖 |
+| `flow-engine-starter-interface/query` | 查询 REST API（待办/已办/抄送/全部列表） | 可选依赖 |
+| `flow-engine-starter-infra` | 基础设施父模块（聚合 `db` / `script`） | 由 starter 聚合 |
+| `flow-engine-starter-infra/db` | JPA 持久化实现（12 张 `t_flow_*` 表 + 12 个仓储实现） | 可直接依赖；也可自行实现仓储接口替换 |
+| `flow-engine-starter-infra/script` | 脚本执行/存储 Gateway 实现（`t_script_key`） | `flow-engine-starter` 已聚合；也可单独引入 |
 | `flow-engine-example` | 下游集成范本（用户体系、事件订阅、脚本仓储、安全） | 参考实现 |
 
-## 下游必须提供的能力（概览）
+## 下游需要具备的能力（概览）
 
-集成方**必须**在自身应用中提供以下 Spring Bean / 实现，否则引擎自动配置启动失败：
+使用 `flow-engine-starter` 时，集成方需要提供以下 Spring Bean / 基础表，否则自动配置无法完成：
 
 | # | 必须提供 | 说明 | 对应文档 |
 |---|----------|------|----------|
-| 1 | `FlowOperatorGateway` | 对接应用用户体系的防腐层（`get(id)` / `findByIds(ids)`） | [流程用户体系](./user-integration.md) |
+| 1 | `FlowOperatorGateway` | 对接应用用户体系的防腐层（`get(OperatorKey)` / `findByKeys(List<OperatorKey>)`） | [流程用户体系](./user-integration.md) |
 | 2 | `IFlowOperator` 实现类 | 用户实体/DTO，实现 `getUserId/getName/isFlowManager/forwardOperator` | [流程用户体系](./user-integration.md) |
 | 3 | `NodeViewJavaScriptRepository` | 节点视图 JS 持久化（infra 不提供，需自建） | [仓储抽象](./repository-integration.md) |
-| 4 | 脚本持久化：`GroovyScriptRepository`、`TempGroovyScriptRepository` | Groovy 脚本落库（外部 starter-script 的 SPI） | [仓储抽象](./repository-integration.md) |
-| 5 | 13 个仓储接口（仅当不引入 `flow-engine-starter-infra` 时） | 自行实现存储 | [仓储抽象](./repository-integration.md) |
+| 4 | 脚本表 `t_script_key` | 由 `springboot-script-starter` 自动装配持久化实现；业务方提供数据库表，flow 侧只负责 key/ref 边界 | [流程默认脚本](./script-integration.md) |
+| 5 | 13 个仓储接口（仅当不引入 `flow-engine-starter-infra-db` 时） | 自行实现存储 | [仓储抽象](./repository-integration.md) |
 
 ## 文档目录
 
@@ -31,8 +34,8 @@
 |------|------|
 | [快速开始](./quick-start.md) | 最小集成步骤：引入依赖 → 提供 Bean → 编写流程 → 发起流程 |
 | [流程用户体系](./user-integration.md) | `FlowOperatorGateway` / `IFlowOperator` / `GatewayContext` / 线程缓存 / 当前登录人 |
-| [多身份参与](./operator-identity.md) | 同一人员多身份：身份 SPI、请求声明、查询范围、判定模式（`USER_ONLY`/`STRICT`）、升级 DDL |
-| [流程默认脚本](./script-integration.md) | 12 种脚本类型、`GroovyScriptRequest` 完整 API、`$bind`、默认脚本替换、脚本生命周期 |
+| [多身份参与](./operator-identity.md) | 同一人员多身份：身份 SPI、请求声明、查询范围、判定模式（`USER_ONLY`/`STRICT`）、数据结构 |
+| [流程默认脚本](./script-integration.md) | 12 种脚本类型、REF 模型与 JSON 边界、`GroovyScriptRequest` API、`$bind`、默认脚本替换、运行时快照、脚本表结构 |
 | [流程事件机制](./event-integration.md) | 12 种事件、`FlowEventPublisher`、`IHandler` 订阅、异步分发管道、事务变体、推送时机 |
 | [仓储抽象与持久化](./repository-integration.md) | `IRepositoryHolder`、13 个仓储接口（含 12 个 JPA 实现 + 需自行实现的 `NodeViewJavaScriptRepository`）、脚本仓储、锁机制 |
 | [Spring Boot 自动配置](./auto-configuration.md) | `AutoConfiguration` 10 个 Bean、5 个启动注册器、必选/可选 Bean 清单、配置项 |
@@ -50,7 +53,7 @@
 | 单例 | 作用 | 注入来源 |
 |------|------|----------|
 | `GatewayContext` | 操作人网关持有者（带线程缓存） | `GatewayContextRegister` |
-| `RepositoryHolderContext` | 资源持有者（7 个仓储/服务） | `RepositoryHolderContextRegister` |
+| `RepositoryHolderContext` | 资源持有者（8 个仓储/服务） | `RepositoryHolderContextRegister` |
 | `FlowScriptContext` | 脚本 `$bind` 上下文（`IBeanFactory`） | `FlowScriptContextRegister` |
 | `FlowIDGeneratorGatewayContext` | ID 生成器（可替换扩展点） | 默认内建，可选替换 |
 | `NodeViewJavaScriptCacheContext` | 节点视图 JS 缓存（15 分钟） | `NodeViewJavaScriptCacheContextRegister` |
@@ -74,9 +77,9 @@ REST 请求 → FlowRecordController
 
 ## 版本约定
 
-- 引擎版本：`0.3.0-SNAPSHOT`（根 pom `revision`）
-- 外部框架依赖（根 pom `codingapi.framework.version = 17.3.1`）：
+- 引擎版本：`0.4.0-SNAPSHOT`（根 pom `revision`）
+- 外部框架依赖（根 pom `codingapi.framework.version = 17.3.4`）：
   - `com.codingapi.springboot:springboot-starter` —— 事件体系（`EventPusher`/`IHandler`）、`UserContext`、`LocaleMessageException`
-  - `com.codingapi.springboot:springboot-starter-script` —— Groovy 脚本引擎（`GroovyScript`/注解/仓储 SPI）
+  - `com.codingapi.script:springboot-script-starter` —— Groovy 脚本引擎（`ScriptKeyRef`/REF 注解/`t_script_key` 仓储/REST）
   - `com.codingapi.springboot:springboot-starter-data-fast` —— `FastRepository`（JPA 仓储基类）
 - Java 17、Spring Boot 3.5.9

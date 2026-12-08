@@ -3,9 +3,8 @@ package com.codingapi.example.entity;
 import com.codingapi.flow.context.GatewayContext;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
-import com.codingapi.springboot.script.annotation.ScriptField;
-import com.codingapi.springboot.script.annotation.ScriptFunction;
-import com.codingapi.springboot.script.annotation.ScriptType;
+import com.codingapi.script.annotation.ScriptField;
+import com.codingapi.script.annotation.ScriptFunction;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -16,7 +15,6 @@ import java.util.List;
 @Data
 @Entity
 @Table(name = "t_user")
-@ScriptType(description = "用户信息")
 public class User implements IFlowOperator {
 
     public static final String ADMIN_ROLE = "ROLE_ADMIN";

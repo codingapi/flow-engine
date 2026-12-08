@@ -50,7 +50,7 @@ public class FlowForm {
         map.put("code", code);
         map.put("fields", fields);
         if (subForms != null && !subForms.isEmpty()) {
-            map.put("subForms", subForms.stream().map(FlowForm::toMap).toList());
+            map.put("subForms", new ArrayList<>(subForms.stream().map(FlowForm::toMap).toList()));
         }
         return map;
     }

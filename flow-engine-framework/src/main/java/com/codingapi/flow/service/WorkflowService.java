@@ -4,9 +4,9 @@ import com.codingapi.flow.cache.WorkflowRuntimeCache;
 import com.codingapi.flow.exception.FlowExecutionException;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
+import com.codingapi.flow.script.ref.FlowScriptRefs;
 import com.codingapi.flow.repository.WorkflowRuntimeRepository;
 import com.codingapi.flow.repository.WorkflowVersionRepository;
-import com.codingapi.flow.transfer.WorkflowGroovyScriptTransferService;
 import com.codingapi.flow.transfer.WorkflowImportMode;
 import com.codingapi.flow.transfer.WorkflowTransferService;
 import com.codingapi.flow.utils.Base64Utils;
@@ -14,15 +14,20 @@ import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 流程设计器服务
  */
+@Slf4j
 @AllArgsConstructor
 public class WorkflowService {
 
@@ -37,23 +42,36 @@ public class WorkflowService {
      * @param currentVersion 当前版本
      * @param creatable      是否创建新的版本
      */
+    @Transactional
     public void saveWorkflowVersion(WorkflowVersion currentVersion, boolean creatable, boolean enable) {
         List<WorkflowVersion> updateList = new ArrayList<>();
 
+        // 保存前先固化本流程已有的脚本 key：保存后只清理由本流程独占且不再被引用的行。
+        List<WorkflowVersion> historyVersions = workflowVersionRepository.findVersion(currentVersion.getWorkId());
+        Set<String> previousKeys = collectScriptKeys(historyVersions);
+        Workflow storedWorkflow = loadWorkflowQuietly(currentVersion.getWorkId());
+        if (storedWorkflow != null) {
+            previousKeys.addAll(FlowScriptRefs.keys(storedWorkflow));
+        }
+
         Workflow workflow = currentVersion.toWorkflow();
         workflow.filterPermissions();
+        // 重复节点 id 会让运行期路由指向不确定的节点，保存前直接阻断（issue #336）
+        workflow.verifyNodeIds();
 
         currentVersion.enableVersion();
+        boolean rotatedScripts = false;
         if (currentVersion.getId() == 0) {
-            // 兼容历史设计数据：旧版设计器可能把脚本正文直接写入脚本字段，
-            // 保存前先归一化为脚本key，避免悬空的脚本内容在运行时才以空指针暴露（issue #235）
-            new WorkflowGroovyScriptTransferService().normalizeInlineScripts(currentVersion);
-            // 新创建的版本，替换脚本
-            WorkflowGroovyScriptUtils.resetScripts(currentVersion);
+            if (creatable) {
+                // 创建新版本：Groovy 脚本换新 key，旧版本继续引用旧 key
+                WorkflowGroovyScriptUtils.resetGroovyScripts(currentVersion);
+                rotatedScripts = true;
+            }
+            // JS 视图脚本仍按原生命周期处理
+            WorkflowGroovyScriptUtils.resetJavaScripts(currentVersion);
         }
         updateList.add(currentVersion);
 
-        List<WorkflowVersion> historyVersions = workflowVersionRepository.findVersion(currentVersion.getWorkId());
         if (historyVersions != null) {
 
             if (!creatable) {
@@ -71,6 +89,10 @@ public class WorkflowService {
             }
         }
 
+        // 先落脚本并回填 key，再写流程/版本 JSON：持久化视图只允许写 key。
+        WorkflowGroovyScriptUtils.saveScripts(workflow);
+        FlowScriptRefs.assertAllPersisted(workflow);
+
         workflowVersionRepository.saveAll(updateList);
         if (enable) {
             try {
@@ -81,8 +103,97 @@ public class WorkflowService {
         }
         workflowRepository.save(workflow);
 
-        WorkflowGroovyScriptUtils.saveScripts(workflow);
+        // D-10：清理被删节点/动作留下的孤儿脚本。只删除「本流程曾引用、现在不再引用，
+        // 且没有被其他流程/版本引用」的 key，避免历史共享数据被误删。
+        // 新版本保存时脚本 key 已整体轮换，旧 key 仍被历史版本快照引用，不能清理。
+        if (!rotatedScripts) {
+            deleteUnreferencedScripts(currentVersion.getWorkId(), orphanScriptKeys(previousKeys, updateList, workflow));
+        }
+    }
 
+    /**
+     * 收集对象图中引用的脚本 key。
+     */
+    private Set<String> collectScriptKeys(Collection<?> roots) {
+        Set<String> keys = new LinkedHashSet<>();
+        if (roots == null) {
+            return keys;
+        }
+        for (Object root : roots) {
+            if (root != null) {
+                keys.addAll(FlowScriptRefs.keys(root));
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * 本流程保存后不再引用的脚本 key。
+     */
+    private Set<String> orphanScriptKeys(Set<String> previousKeys,
+                                         Collection<? extends Object> versionRoots,
+                                         Object workflowRoot) {
+        if (previousKeys.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> activeKeys = collectScriptKeys(versionRoots);
+        activeKeys.addAll(FlowScriptRefs.keys(workflowRoot));
+        Set<String> orphans = new LinkedHashSet<>(previousKeys);
+        orphans.removeAll(activeKeys);
+        return orphans;
+    }
+
+    /**
+     * 删除候选脚本 key 中没有被任何其他流程/版本引用的行。
+     * <p>
+     * 解析其他流程失败时保留全部脚本行（宁可留存孤儿，不可误删他处仍在使用的脚本）。
+     */
+    private void deleteUnreferencedScripts(String workId, Set<String> candidateKeys) {
+        if (candidateKeys.isEmpty()) {
+            return;
+        }
+        Set<String> remaining = new LinkedHashSet<>(candidateKeys);
+        try {
+            remaining.removeAll(scriptKeysOfOtherWorkflows(workId));
+        } catch (RuntimeException exception) {
+            log.warn("Skip script cleanup for workflow {} because other workflows cannot be resolved: {}",
+                    workId, exception.getMessage());
+            return;
+        }
+        WorkflowGroovyScriptUtils.deleteGroovyScripts(remaining);
+    }
+
+    /**
+     * 除指定流程外，其他流程定义/版本引用的全部脚本 key。
+     */
+    private Set<String> scriptKeysOfOtherWorkflows(String workId) {
+        Set<String> keys = new LinkedHashSet<>();
+        for (Workflow workflow : workflowRepository.findAll()) {
+            if (workflow != null && !workId.equals(workflow.getId())) {
+                keys.addAll(FlowScriptRefs.keys(workflow));
+            }
+        }
+        for (WorkflowVersion version : workflowVersionRepository.findAll()) {
+            if (version != null && !workId.equals(version.getWorkId())) {
+                keys.addAll(FlowScriptRefs.keys(version));
+            }
+        }
+        return keys;
+    }
+
+    /**
+     * 尽力加载流程定义；脚本行缺失时返回 null，不让解析失败阻断保存/删除。
+     */
+    private Workflow loadWorkflowQuietly(String workId) {
+        if (workId == null || workId.isBlank()) {
+            return null;
+        }
+        try {
+            return workflowRepository.getById(workId);
+        } catch (RuntimeException exception) {
+            log.warn("Workflow {} cannot be resolved for script cleanup: {}", workId, exception.getMessage());
+            return null;
+        }
     }
 
 
@@ -123,6 +234,7 @@ public class WorkflowService {
      *
      * @param versionId 版本id
      */
+    @Transactional
     public void deleteVersion(long versionId) {
         WorkflowVersion version = workflowVersionRepository.get(versionId);
         if (version != null && version.isCurrent()) {
@@ -178,16 +290,41 @@ public class WorkflowService {
      */
     @Transactional
     public void delete(String workId) {
-        Workflow workflow = workflowRepository.getById(workId);
-        List<WorkflowVersion> versions = workflowVersionRepository.findVersion(workId);
-        if (versions != null) {
-            versions.forEach(WorkflowGroovyScriptUtils::deleteScripts);
+        // 删除流程定义不依赖脚本解析成功：脚本行可能已被外部删除（脏数据），
+        // 此时仍应完成删除，避免流程进入「打不开也删不掉」的自锁死状态。
+        Set<String> scriptKeys = new LinkedHashSet<>();
+        Workflow workflow = null;
+        try {
+            workflow = workflowRepository.getById(workId);
+        } catch (RuntimeException exception) {
+            log.warn("Workflow {} cannot be parsed; skip collecting its scripts: {}",
+                    workId, exception.getMessage());
         }
-        // 主流程与当前版本通常引用同一组脚本；这里仍单独清理，用于兼容历史数据中
-        // 主流程与版本脚本key不一致的情况。重复删除同一key是幂等的。
-        WorkflowGroovyScriptUtils.deleteScripts(workflow);
+        List<WorkflowVersion> versions = null;
+        try {
+            versions = workflowVersionRepository.findVersion(workId);
+        } catch (RuntimeException exception) {
+            log.warn("Workflow {} versions cannot be parsed; skip collecting their scripts: {}",
+                    workId, exception.getMessage());
+        }
+
+        if (workflow != null) {
+            scriptKeys.addAll(FlowScriptRefs.keys(workflow));
+            WorkflowGroovyScriptUtils.deleteJavaScripts(workflow);
+        }
+        if (versions != null) {
+            for (WorkflowVersion version : versions) {
+                scriptKeys.addAll(FlowScriptRefs.keys(version));
+                WorkflowGroovyScriptUtils.deleteJavaScripts(version);
+            }
+        }
+
+        // 先删流程/版本，再删脚本：脚本删不掉也不会让流程定义残留。
         workflowVersionRepository.delete(workId);
         workflowRepository.delete(workId);
+
+        // 只删除没有被其他流程/版本引用的 key（历史共享数据的兜底保护）。
+        deleteUnreferencedScripts(workId, scriptKeys);
     }
 
     /**
@@ -204,6 +341,7 @@ public class WorkflowService {
      *
      * @param workflow 流程对象
      */
+    @Transactional
     public void saveWorkflow(Workflow workflow, boolean enable) {
         WorkflowVersion workflowVersion = new WorkflowVersion(workflow);
         this.saveWorkflowVersion(workflowVersion, false, enable);
