@@ -248,6 +248,37 @@ public interface FlowRecordQueryService {
 
 - 重置不属于审批动作，不经过 `/action` 接口；仅当子流程节点开启 `resettable` 能力且当前待办位于其下游时可调用。
 - 无需指定子流程节点：由选中实例流程id定位其所属聚合组，选中实例须同属一个已放行且未取代的聚合组。
+
+### `FlowReissueRequest`（已完成流程二次发起）
+
+```json
+{
+  "sourceRecordId": 789,
+  "operatorId": 1001,
+  "operatorIdentity": "department1",
+  "formData": { "days": 3 },
+  "advice": "补充材料后重新发起"
+}
+```
+
+- `sourceRecordId` 必须是已正常完成的流程记录；源记录只读，不迁移、不作废；
+- `formData` 为空时复制源记录表单；
+- `operatorId` 与 `operatorIdentity` 由接口层按当前会话覆盖。
+
+### `FlowForceSyncRequest`（强制同步运行中实例）
+
+```json
+{
+  "workCode": "leave_flow",
+  "processIds": ["选中同步的流程实例 processId"],
+  "operatorId": 1001,
+  "operatorIdentity": "department1"
+}
+```
+
+- 仅流程管理员可调用；
+- 只换绑选中实例的运行时快照，未选中的实例保持原快照；
+- 同步前校验选中实例结构与最新设计一致。
 - 流程详情 `FlowContent.resetSubProcess` 标识字段表明当前记录是否具备该能力，前端据此提供交互。
 
 ### `ActionResponse`
