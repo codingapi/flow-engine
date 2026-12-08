@@ -35,10 +35,9 @@ public class FlowRecordQueryController {
         HttpServletRequest request = attributes.getRequest();
         String key = request.getParameter("mockKey");
         if(StringUtils.hasText(key)) {
-            MockInstance mockInstance = MockInstanceFactory.getInstance().getMockInstance(key);
-            if(mockInstance!=null){
-                return mockInstance.getFlowRecordQueryService();
-            }
+            // 沙箱实例失效时显式失败，禁止静默回落真实数据（issue #338）
+            MockInstance mockInstance = MockInstanceFactory.getInstance().getRequiredMockInstance(key);
+            return mockInstance.getFlowRecordQueryService();
         }
         return this.flowRecordQueryService;
     }

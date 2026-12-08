@@ -33,6 +33,27 @@ public class FlowValidationException extends FlowException {
     }
 
     /**
+     * 节点 id 为空（issue #336）。
+     *
+     * @return exception
+     */
+    public static FlowValidationException nodeIdRequired() {
+        return new FlowValidationException("validation.node.idRequired",
+                "Node id cannot be empty");
+    }
+
+    /**
+     * 节点 id 重复（issue #336）：同一流程内 id 必须唯一，否则运行期路由与记录关联会指向不确定的节点。
+     *
+     * @param nodeId 重复的节点 id
+     * @return exception
+     */
+    public static FlowValidationException nodeIdDuplicated(String nodeId) {
+        return new FlowValidationException("validation.node.idDuplicate",
+                String.format("Node id duplicated: %s", nodeId));
+    }
+
+    /**
      * Reset selected instance not found in current sub process group
      *
      * @param processId selected instance process id

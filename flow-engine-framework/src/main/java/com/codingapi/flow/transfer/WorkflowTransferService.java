@@ -9,7 +9,6 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
 import com.codingapi.flow.repository.WorkflowVersionRepository;
 import com.codingapi.flow.script.ref.FlowScriptRefs;
-import com.codingapi.flow.service.WorkflowGroovyScriptUtils;
 import com.codingapi.flow.transfer.strategy.WorkflowExportStrategy;
 import com.codingapi.flow.transfer.strategy.WorkflowImportStrategy;
 import com.codingapi.flow.transfer.strategy.WorkflowSchemaStrategyRegistry;
@@ -236,10 +235,9 @@ public class WorkflowTransferService {
     }
 
     private void removeReplacedVersions(String workId) {
-        List<WorkflowVersion> existingVersions = workflowVersionRepository.findVersion(workId);
-        existingVersions.forEach(WorkflowGroovyScriptUtils::deleteScripts);
-        // 同时清理主流程脚本，兼容历史数据中主流程与版本脚本key不一致的情况。
-        WorkflowGroovyScriptUtils.deleteScripts(workflowRepository.getById(workId));
+        // REPLACE 只替换流程/版本定义，不物理删除已有脚本行：
+        // 旧脚本行可能仍被其他流程引用，且删除会先于主流程加载执行，导致自锁死（issue #332）。
+        // 脚本表由脚本框架按 key 新建/更新；不再引用的旧行交给独立的孤儿清理。
         workflowVersionRepository.delete(workId);
     }
 

@@ -7,6 +7,8 @@ import com.codingapi.flow.repository.WorkflowRepository;
 import com.codingapi.flow.workflow.Workflow;
 import lombok.AllArgsConstructor;
 
+import java.util.List;
+
 @AllArgsConstructor
 public class WorkflowRepositoryImpl implements WorkflowRepository {
 
@@ -28,6 +30,14 @@ public class WorkflowRepositoryImpl implements WorkflowRepository {
     public Workflow getByCode(String code) {
         WorkflowEntity entity = workflowEntityRepository.getWorkflowEntityByCode(code);
         return WorkflowConvertor.convert(entity);
+    }
+
+    @Override
+    public List<Workflow> findAll() {
+        return workflowEntityRepository.findAll()
+                .stream()
+                .map(WorkflowConvertor::convert)
+                .toList();
     }
 
     @Override

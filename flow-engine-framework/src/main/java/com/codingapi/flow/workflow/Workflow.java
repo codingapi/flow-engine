@@ -28,9 +28,13 @@ import lombok.Getter;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 流程对象
@@ -216,10 +220,12 @@ public class Workflow {
         map.put("operatorCreateScript", FlowScriptJsonContext.getInstance().toJsonValue(
                 operatorCreateScript != null ? operatorCreateScript.getScript() : null,
                 "Workflow#operatorCreateScript"));
-        map.put("nodes", nodes.stream().map(IFlowNode::toMap).toList());
+        // 不能使用 Stream#toList：空流返回共享的不可变空列表单例，Fastjson 会为
+        // 多个空集合输出 $ref（issue #339）。每个槽位必须是独立集合。
+        map.put("nodes", new ArrayList<>(nodes.stream().map(IFlowNode::toMap).toList()));
         map.put("createdTime", String.valueOf(createdTime));
         map.put("updatedTime", String.valueOf(updatedTime));
-        map.put("strategies", strategies.stream().map(IWorkflowStrategy::toMap).toList());
+        map.put("strategies", new ArrayList<>(strategies.stream().map(IWorkflowStrategy::toMap).toList()));
         map.put("maxNestDepth", maxNestDepth);
         return JSON.toJSONString(map);
     }
@@ -254,7 +260,6 @@ public class Workflow {
     @SuppressWarnings("unchecked")
     private static Workflow formJsonInternal(String json) {
         Map<String, Object> data = JSON.parseObject(json);
-        long createOperator = Long.parseLong((String) data.get("createdOperator"));
 
         Workflow workflow = new Workflow();
         workflow.setId((String) data.get("id"));
@@ -263,7 +268,13 @@ public class Workflow {
         workflow.setTitle((String) data.get("title"));
         workflow.setCreatedTime(Long.parseLong((String) data.get("createdTime")));
         workflow.setUpdatedTime(Long.parseLong((String) data.get("updatedTime")));
-        workflow.setCreatedOperator(GatewayContext.getInstance().getFlowOperator(createOperator));
+        // toJson() 在创建人为空时不输出 createdOperator，这里必须同样允许缺失，
+        // 否则无创建人的流程无法完成 JSON 往返（issue #331 版本复制用例）。
+        Object createdOperator = data.get("createdOperator");
+        if (createdOperator != null) {
+            workflow.setCreatedOperator(GatewayContext.getInstance()
+                    .getFlowOperator(Long.parseLong(createdOperator.toString())));
+        }
         workflow.setForm(FlowForm.fromMap((Map<String, Object>) data.get("form")));
         FlowScriptRef operatorCreateScript = FlowScriptJsonContext.getInstance()
                 .fromJson(FlowScriptTypes.OPERATOR_MATCH, data.get("operatorCreateScript"),
@@ -395,8 +406,46 @@ public class Workflow {
             }
         }
 
+        verifyNodeIds();
         for (IFlowNode node : nodes) {
             node.verifyNode(form);
+        }
+    }
+
+    /**
+     * 校验节点 id 非空且全流程唯一（含 blocks 内嵌子节点）。
+     * <p>
+     * 接口层/导入数据可能绕过设计器写入重复 id；重复 id 会让路由与记录关联
+     * 指向不确定的节点（issue #336），因此必须在保存前阻断。
+     */
+    public void verifyNodeIds() {
+        if (nodes == null) {
+            return;
+        }
+        Set<String> ids = new HashSet<>();
+        // blocks 中允许同一节点实例被多个分支共享（分支汇聚），按对象身份去重；
+        // 只有「不同对象使用相同 id」才是接口层需要阻断的重复（issue #336）。
+        Set<IFlowNode> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (IFlowNode node : nodes) {
+            verifyNodeId(node, ids, visited);
+        }
+    }
+
+    private void verifyNodeId(IFlowNode node, Set<String> ids, Set<IFlowNode> visited) {
+        if (node == null || !visited.add(node)) {
+            return;
+        }
+        if (!StringUtils.hasText(node.getId())) {
+            throw FlowValidationException.nodeIdRequired();
+        }
+        if (!ids.add(node.getId())) {
+            throw FlowValidationException.nodeIdDuplicated(node.getId());
+        }
+        List<IFlowNode> blocks = node.blocks();
+        if (blocks != null) {
+            for (IFlowNode block : blocks) {
+                verifyNodeId(block, ids, visited);
+            }
         }
     }
 

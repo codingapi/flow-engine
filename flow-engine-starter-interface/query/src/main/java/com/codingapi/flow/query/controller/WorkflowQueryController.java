@@ -22,12 +22,20 @@ import org.springframework.web.bind.annotation.RestController;
 @AllArgsConstructor
 public class WorkflowQueryController {
 
+    /**
+     * 默认每页数量：不传 pageSize 时不能按 0 条查询（issue #338）。
+     */
+    private static final int DEFAULT_PAGE_SIZE = 20;
+
     private final WorkflowEntityRepository workflowEntityRepository;
 
     private final WorkflowVersionEntityRepository workflowVersionEntityRepository;
 
     @GetMapping("/list")
     public MultiResponse<WorkflowEntity> list(SearchRequest searchRequest) {
+        if (searchRequest.getPageSize() <= 0) {
+            searchRequest.setPageSize(DEFAULT_PAGE_SIZE);
+        }
         return MultiResponse.of(workflowEntityRepository.searchRequest(searchRequest));
     }
 

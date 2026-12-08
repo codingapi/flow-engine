@@ -144,10 +144,11 @@ public abstract class BaseFlowNode implements IFlowNode {
         map.put("display",this instanceof IDisplayNode);
         map.put("order", String.valueOf(order));
         if (this.blocks != null && !this.blocks.isEmpty()) {
-            map.put("blocks", blocks.stream().map(IFlowNode::toMap).toList());
+            map.put("blocks", new ArrayList<>(blocks.stream().map(IFlowNode::toMap).toList()));
         }
-        map.put("actions", actions.stream().map(IFlowAction::toMap).toList());
-        map.put("strategies", strategies.stream().map(INodeStrategy::toMap).toList());
+        // 空集合必须保持独立实例，避免 Fastjson 输出 $ref（issue #339）
+        map.put("actions", new ArrayList<>(actions.stream().map(IFlowAction::toMap).toList()));
+        map.put("strategies", new ArrayList<>(strategies.stream().map(INodeStrategy::toMap).toList()));
         return map;
     }
 

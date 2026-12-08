@@ -41,6 +41,14 @@ public class WorkflowVersionRepositoryImpl implements WorkflowVersionRepository 
     }
 
     @Override
+    public List<WorkflowVersion> findAll() {
+        return workflowVersionEntityRepository.findAll()
+                .stream()
+                .map(WorkflowVersionConvertor::convert)
+                .toList();
+    }
+
+    @Override
     public void saveAll(List<WorkflowVersion> versionList) {
         for(WorkflowVersion workflowVersion:versionList){
             this.save(workflowVersion);

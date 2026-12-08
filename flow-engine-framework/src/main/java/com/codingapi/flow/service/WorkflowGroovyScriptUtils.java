@@ -1,5 +1,6 @@
 package com.codingapi.flow.service;
 
+import com.codingapi.flow.context.FlowScriptGatewayContext;
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.javscript.NodeViewJavaScript;
 import com.codingapi.flow.javscript.NodeViewJavaScriptCacheContext;
@@ -7,6 +8,7 @@ import com.codingapi.flow.javscript.NodeViewScriptAnnotationScannerUtils;
 import com.codingapi.flow.javscript.NodeViewScriptFieldResult;
 import com.codingapi.flow.script.ref.FlowScriptRefs;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -38,6 +40,17 @@ public class WorkflowGroovyScriptUtils {
     public static void deleteGroovyScripts(Object target) {
         if (target != null) {
             FlowScriptRefs.delete(target);
+        }
+    }
+
+    /**
+     * 按 key 删除 Groovy 脚本行（孤儿清理、流程删除）。
+     *
+     * @param keys 脚本 key
+     */
+    public static void deleteGroovyScripts(Collection<String> keys) {
+        if (keys != null && !keys.isEmpty()) {
+            FlowScriptGatewayContext.getInstance().repository().deleteByKeys(keys);
         }
     }
 

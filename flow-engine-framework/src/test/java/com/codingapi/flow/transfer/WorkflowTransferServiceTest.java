@@ -47,6 +47,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -140,10 +141,11 @@ class WorkflowTransferServiceTest {
      * 测试目标：验证替换导入只保留目标流程身份，其余版本配置来自导入包。
      * 前置条件：目标环境存在同workCode但结构完全不同的单版本流程。
      * 执行步骤：将复杂三版本迁移包以REPLACE方式导入目标环境。
-     * 期望断言：目标workId/workCode不变，旧脚本清理，复杂版本和配置ID完整落入。
+     * 期望断言：目标workId/workCode不变，已有脚本行不被删除（脚本框架按 key upsert），
+     * 复杂版本和配置ID完整落入。
      */
     @Test
-    void shouldReplaceExistingWorkflowAndRemoveOldVersionScripts() {
+    void shouldReplaceExistingWorkflowWithoutDeletingOldScriptRows() {
         MyFlowServiceFactory sourceFactory = new MyFlowServiceFactory();
         User sourceOperator = saveOperator(sourceFactory, 2001, "源环境管理员");
         Workflow source = createComplexThreeVersionWorkflow(sourceFactory, sourceOperator, WORK_CODE);
@@ -172,8 +174,8 @@ class WorkflowTransferServiceTest {
                 () -> assertEquals(collectConfigurationIds(sourcePackage.getJSONArray("versions")),
                         collectConfigurationIds(replacedPackage.getJSONArray("versions"))),
                 () -> assertTrue(oldTargetScriptKeys.stream()
-                        .allMatch(key -> TestScriptSupport.repository().load(key) == null),
-                        "被替换版本的旧脚本必须从仓储和缓存清理"));
+                        .allMatch(key -> TestScriptSupport.repository().load(key) != null),
+                        "REPLACE 只替换定义，不物理删除已有脚本行"));
     }
 
     /**
@@ -200,6 +202,27 @@ class WorkflowTransferServiceTest {
                 () -> assertNotEquals(source.getId(), importedId),
                 () -> assertEquals(WORK_CODE, imported.getCode()),
                 () -> assertEquals(3, targetFactory.workflowVersionRepository.findVersion(importedId).size()));
+    }
+
+    /**
+     * 测试目标：导出 JSON 不出现 Fastjson 的 $ref 冗余（issue #339）。
+     * 前置条件：流程包含空 actions / strategies / fieldPermissions 等集合。
+     * 执行步骤：导出流程并检查原始 JSON 文本。
+     * 期望断言：文本中不存在 {@code "$ref"}，导入后结构保持一致。
+     */
+    @Test
+    void shouldExportWorkflowWithoutFastjsonRef() {
+        MyFlowServiceFactory factory = new MyFlowServiceFactory();
+        User operator = saveOperator(factory, 6001, "导出规范管理员");
+        Workflow workflow = createComplexThreeVersionWorkflow(factory, operator, WORK_CODE);
+
+        String exported = factory.workflowService.exportWorkflow(workflow.getId());
+
+        assertFalse(exported.contains("\"$ref\""),
+                "空集合共享单例会让 Fastjson 输出 $ref，导出文件对非 Fastjson 解析器不可读");
+        String importedId = factory.workflowService.importWorkflow(
+                toDataUrl(exported), operator, WorkflowImportMode.INCREMENTAL);
+        assertNotNull(factory.workflowService.getWorkflowById(importedId));
     }
 
     /**

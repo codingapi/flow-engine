@@ -2,7 +2,9 @@ package com.codingapi.flow.repository;
 
 import com.codingapi.flow.workflow.Workflow;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public class WorkflowRepositoryImpl implements WorkflowRepository {
@@ -27,6 +29,11 @@ public class WorkflowRepositoryImpl implements WorkflowRepository {
             }
         }
         return null;
+    }
+
+    @Override
+    public List<Workflow> findAll() {
+        return new ArrayList<>(cache.values());
     }
 
     @Override

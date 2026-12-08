@@ -191,6 +191,10 @@ public class WorkflowController {
     @GetMapping("/load")
     public SingleResponse<JSONObject> load(String id) {
         Workflow workflow = workflowService.getWorkflowById(id);
+        if (workflow == null) {
+            // 与 export 对齐：不存在的流程返回明确错误码，而不是 NPE / system.err（issue #334）
+            throw FlowNotFoundException.workflow(id);
+        }
         return SingleResponse.of(JSONObject.parseObject(workflow.toDesignJson()));
     }
 

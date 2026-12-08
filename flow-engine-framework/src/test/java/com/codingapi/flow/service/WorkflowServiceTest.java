@@ -240,6 +240,11 @@ class WorkflowServiceTest {
         }
 
         @Override
+        public List<Workflow> findAll() {
+            return List.of();
+        }
+
+        @Override
         public void lockById(String id) {
             operations.add("lock");
         }
@@ -309,6 +314,11 @@ class WorkflowServiceTest {
 
         @Override
         public List<WorkflowVersion> findVersion(String workId) {
+            return List.of();
+        }
+
+        @Override
+        public List<WorkflowVersion> findAll() {
             return List.of();
         }
 
