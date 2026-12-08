@@ -44,6 +44,9 @@ public class ActionCustomScript {
     public String getTriggerType(){
         if(script!=null){
             String scriptData = script.content();
+            if(!StringUtils.hasText(scriptData)){
+                return null;
+            }
 
             String returnData = GroovyScriptUtils.getReturnScript(scriptData);
             if(StringUtils.hasText(returnData)){
