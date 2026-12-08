@@ -33,16 +33,19 @@ public final class TestScriptSupport {
 
     private static final ScriptExecutorExecutorGateway EXECUTOR = new ScriptExecutorExecutorGateway();
 
-    private static volatile boolean registered;
+    private static volatile boolean metadataRegistered;
 
     private TestScriptSupport() {
     }
 
     public static synchronized void ensure() {
-        if (!registered) {
+        if (!metadataRegistered) {
             registerMetadata();
+            metadataRegistered = true;
+        }
+        // FlowScriptGatewayContextTest 等用例会主动 clear，这里按需重新注册，保证测试类之间隔离。
+        if (!FlowScriptGatewayContext.getInstance().isRegistered()) {
             FlowScriptGatewayContext.getInstance().register(EXECUTOR, REPOSITORY);
-            registered = true;
         }
     }
 

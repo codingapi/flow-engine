@@ -59,7 +59,7 @@ jobs:
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: flow-engine-framework/target/site/jacoco/jacoco.xml
+          files: flow-engine-framework/target/site/jacoco/jacoco.xml,flow-engine-starter-infra-script/target/site/jacoco/jacoco.xml
           fail_ci_if_error: true
           verbose: true
 
