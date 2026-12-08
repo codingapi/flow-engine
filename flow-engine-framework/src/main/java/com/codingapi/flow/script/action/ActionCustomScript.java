@@ -44,6 +44,10 @@ public class ActionCustomScript {
     public String getTriggerType(){
         if(script!=null){
             String scriptData = script.content();
+            if(!StringUtils.hasText(scriptData) && script.key() != null){
+                scriptData = FlowScriptJsonContext.getInstance()
+                        .resolveContent(script.key(), "ActionCustomScript#script");
+            }
             if(!StringUtils.hasText(scriptData)){
                 return null;
             }
@@ -69,7 +73,7 @@ public class ActionCustomScript {
      * 默认节点脚本
      */
     public static ActionCustomScript defaultScript() {
-        return new ActionCustomScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_CUSTOM, ScriptRegistryContext.getInstance().getActionCustomScript(), "ActionCustomScript#default"));
+        return new ActionCustomScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ACTION_CUSTOM, ScriptRegistryContext.getInstance().getActionCustomScript(), "ActionCustomScript#default"));
     }
 
 }

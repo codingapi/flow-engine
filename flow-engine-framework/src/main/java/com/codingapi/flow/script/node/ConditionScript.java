@@ -39,6 +39,6 @@ public class ConditionScript {
     }
 
     public static ConditionScript defaultScript() {
-        return new ConditionScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.CONDITION, ScriptRegistryContext.getInstance().getConditionScript(), "ConditionScript#default"));
+        return new ConditionScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.CONDITION, ScriptRegistryContext.getInstance().getConditionScript(), "ConditionScript#default"));
     }
 }

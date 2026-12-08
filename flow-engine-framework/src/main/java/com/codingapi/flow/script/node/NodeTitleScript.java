@@ -46,6 +46,6 @@ public class NodeTitleScript {
      * 默认脚本
      */
     public static NodeTitleScript defaultScript() {
-        return new NodeTitleScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.NODE_TITLE, ScriptRegistryContext.getInstance().getNodeTitleScript(), "NodeTitleScript#default"));
+        return new NodeTitleScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.NODE_TITLE, ScriptRegistryContext.getInstance().getNodeTitleScript(), "NodeTitleScript#default"));
     }
 }

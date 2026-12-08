@@ -86,6 +86,27 @@ class FlowScriptJsonContextTest {
     }
 
     @Test
+    void should_fill_content_for_key_only_ref_in_design_view() {
+        TestScriptSupport.ensure();
+        TestScriptSupport.repository().save(FlowScriptTypes.CONDITION, FlowScriptRef.of(KEY, CONTENT));
+
+        Object value = context.withRef(() -> context.toJsonValue(
+                FlowScriptRef.of(KEY, null), "test#script"));
+
+        assertTrue(value instanceof Map<?, ?>);
+        assertEquals(CONTENT, ((Map<?, ?>) value).get("content"),
+                "REF 视图遇到 key-only ref 必须回填正文");
+    }
+
+    @Test
+    void should_fail_fast_in_design_view_when_key_content_missing() {
+        String missing = "missing-design-" + System.nanoTime();
+
+        assertThrows(FlowStateException.class, () -> context.withRef(() -> context.toJsonValue(
+                FlowScriptRef.of(missing, null), "test#script")));
+    }
+
+    @Test
     void should_fail_fast_when_key_content_missing() {
         String missing = "missing-ref-" + System.nanoTime();
 

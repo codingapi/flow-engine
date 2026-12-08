@@ -42,6 +42,6 @@ public class TriggerScript {
     }
 
     public static TriggerScript defaultScript() {
-        return new TriggerScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.TRIGGER, ScriptRegistryContext.getInstance().getTriggerScript(), "TriggerScript#default"));
+        return new TriggerScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.TRIGGER, ScriptRegistryContext.getInstance().getTriggerScript(), "TriggerScript#default"));
     }
 }

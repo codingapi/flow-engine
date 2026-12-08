@@ -131,7 +131,7 @@ public class ErrorTriggerScript {
      * 默认节点脚本
      */
     public static ErrorTriggerScript defaultScript() {
-        return new ErrorTriggerScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ERROR_TRIGGER, ScriptRegistryContext.getInstance().getErrorTriggerScript(), "ErrorTriggerScript#default"));
+        return new ErrorTriggerScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ERROR_TRIGGER, ScriptRegistryContext.getInstance().getErrorTriggerScript(), "ErrorTriggerScript#default"));
     }
 
 }

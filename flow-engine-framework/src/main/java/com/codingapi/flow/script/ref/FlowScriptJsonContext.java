@@ -124,9 +124,16 @@ public class FlowScriptJsonContext {
             String key = ref.key();
             return key != null ? key : ref.content();
         }
+        // REF 视图是设计器/传输视图：必须带正文。任何来源（实体转换器、旧 registry、
+        // setScript(key)）产生的 key-only ref，在这里统一回填；缺失内容 fail-fast，
+        // 避免前端拿不到正文、编辑区为空。
+        String content = ref.content();
+        if (content == null && ref.key() != null) {
+            content = resolveContent(ref.key(), owner);
+        }
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("key", ref.key());
-        value.put("content", ref.content());
+        value.put("content", content);
         return value;
     }
 

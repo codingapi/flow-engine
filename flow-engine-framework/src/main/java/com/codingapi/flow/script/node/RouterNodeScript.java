@@ -46,7 +46,7 @@ public class RouterNodeScript {
      * 默认节点脚本
      */
     public static RouterNodeScript defaultScript() {
-        return new RouterNodeScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ROUTER, ScriptRegistryContext.getInstance().getRouterScript(), "RouterNodeScript#default"));
+        return new RouterNodeScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ROUTER, ScriptRegistryContext.getInstance().getRouterScript(), "RouterNodeScript#default"));
     }
 
 }

@@ -46,6 +46,6 @@ public class ActionDisplayScript {
      * 默认节点脚本
      */
     public static ActionDisplayScript defaultScript() {
-        return new ActionDisplayScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_DISPLAY, ScriptRegistryContext.getInstance().getActionDisplayScript(), "ActionDisplayScript#default"));
+        return new ActionDisplayScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ACTION_DISPLAY, ScriptRegistryContext.getInstance().getActionDisplayScript(), "ActionDisplayScript#default"));
     }
 }

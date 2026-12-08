@@ -38,12 +38,13 @@ class ScriptRegistryCompatibilityTest {
             ConditionScript script = ConditionScript.defaultScript();
 
             assertNotNull(script.getScript().key());
-            assertNull(script.getScript().content(), "裸 key 不应在构造时回查正文");
             assertEquals(saved.key(), script.getScript().key());
+            assertEquals(CONTENT, script.getScript().content(),
+                    "旧 registry 返回 key 时应立即回填正文，避免设计器拿到 key-only ref");
 
             FlowScriptRefs.save(script);
 
-            assertEquals(CONTENT, script.getScript().content(), "保存时应从脚本表补齐正文");
+            assertEquals(CONTENT, script.getScript().content());
         } finally {
             ScriptRegistryContext.getInstance().setRegistry(original);
         }

@@ -58,7 +58,7 @@ public class OperatorLoadScript {
      * 流程创建者
      */
     public static OperatorLoadScript defaultScript() {
-        return new OperatorLoadScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.OPERATOR_LOAD, ScriptRegistryContext.getInstance().getOperatorLoadScript(), "OperatorLoadScript#default"));
+        return new OperatorLoadScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.OPERATOR_LOAD, ScriptRegistryContext.getInstance().getOperatorLoadScript(), "OperatorLoadScript#default"));
     }
 
 }

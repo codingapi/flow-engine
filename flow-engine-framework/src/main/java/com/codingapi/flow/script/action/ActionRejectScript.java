@@ -49,7 +49,7 @@ public class ActionRejectScript {
      * 退回至发起节点
      */
     public static ActionRejectScript defaultScript() {
-        return new ActionRejectScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_REJECT, ScriptRegistryContext.getInstance().getActionRejectScript(), "ActionRejectScript#default"));
+        return new ActionRejectScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ACTION_REJECT, ScriptRegistryContext.getInstance().getActionRejectScript(), "ActionRejectScript#default"));
     }
 
 

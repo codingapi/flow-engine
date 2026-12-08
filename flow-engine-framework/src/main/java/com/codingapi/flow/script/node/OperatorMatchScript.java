@@ -43,6 +43,6 @@ public class OperatorMatchScript {
      * 任意人
      */
     public static OperatorMatchScript any() {
-        return new OperatorMatchScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.OPERATOR_MATCH, ScriptRegistryContext.getInstance().getOperatorMatchScript(), "OperatorMatchScript#default"));
+        return new OperatorMatchScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.OPERATOR_MATCH, ScriptRegistryContext.getInstance().getOperatorMatchScript(), "OperatorMatchScript#default"));
     }
 }

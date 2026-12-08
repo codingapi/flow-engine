@@ -43,6 +43,6 @@ public class SubProcessResultScript {
     }
 
     public static SubProcessResultScript defaultScript() {
-        return new SubProcessResultScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.SUB_PROCESS_RESULT, ScriptRegistryContext.getInstance().getSubProcessResultScript(), "SubProcessResultScript#default"));
+        return new SubProcessResultScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.SUB_PROCESS_RESULT, ScriptRegistryContext.getInstance().getSubProcessResultScript(), "SubProcessResultScript#default"));
     }
 }
