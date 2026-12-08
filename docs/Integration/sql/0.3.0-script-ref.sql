@@ -18,8 +18,9 @@
 
 
 -- -----------------------------------------------------------------------------
--- 1. 新建脚本表（MySQL / H2）
+-- 1. 新建脚本表
 -- -----------------------------------------------------------------------------
+-- MySQL：
 CREATE TABLE IF NOT EXISTS t_script_key (
     id          VARCHAR(64)  NOT NULL,
     meta_type   VARCHAR(64)  NULL,
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS t_script_key (
     PRIMARY KEY (id)
 );
 
--- 达梦（DM）使用 CLOB：
+-- H2 / 达梦（DM）使用 CLOB：
 -- CREATE TABLE t_script_key (
 --     id          VARCHAR(64)  NOT NULL,
 --     meta_type   VARCHAR(64)  NULL,
