@@ -62,7 +62,8 @@ public class FormFieldPermissionStrategy extends BaseStrategy {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("fieldPermissions", fieldPermissions.stream().map(FormFieldPermission::toMap).toList());
+        // 空集合必须是独立实例，避免 Fastjson 输出 $ref（issue #339）
+        map.put("fieldPermissions", new ArrayList<>(fieldPermissions.stream().map(FormFieldPermission::toMap).toList()));
         return map;
     }
 

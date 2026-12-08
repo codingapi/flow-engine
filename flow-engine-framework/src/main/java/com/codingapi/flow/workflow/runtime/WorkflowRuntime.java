@@ -1,9 +1,7 @@
 package com.codingapi.flow.workflow.runtime;
 
+import com.codingapi.flow.script.ref.FlowScriptRefs;
 import com.codingapi.flow.workflow.Workflow;
-import com.codingapi.springboot.script.GroovyScript;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
-import com.codingapi.springboot.script.scanner.GroovyScriptAnnotationScannerUtils;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
@@ -67,30 +65,19 @@ public class WorkflowRuntime {
 
 
     public Workflow toWorkflow() {
-        return Workflow.formJson(workflow);
+        return Workflow.formJson(workflow, scripts);
     }
 
     /**
-     * 扫描流程引用的全部脚本key，并从脚本缓存中固化其内容，形成运行时脚本快照。
+     * 从业务对象上的脚本引用固化运行时快照（key → content）。
+     * <p>
+     * REF 模式下正文已经在业务对象上，不再依赖全局脚本缓存；正文缺失时由
+     * {@link FlowScriptRefs#snapshot(Object)} 回查脚本表并 fail-fast。
      *
      * @param workflow 流程对象
      * @return 脚本key到脚本内容的映射
      */
     private static Map<String, String> snapshotScripts(Workflow workflow) {
-        Map<String, String> scripts = new HashMap<>();
-        List<String> keys = GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow).getKeys();
-        if (keys == null) {
-            return scripts;
-        }
-        for (String key : keys) {
-            if (key == null) {
-                continue;
-            }
-            GroovyScript groovyScript = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-            if (groovyScript != null && groovyScript.getScript() != null) {
-                scripts.put(key, groovyScript.getScript());
-            }
-        }
-        return scripts;
+        return FlowScriptRefs.snapshot(workflow);
     }
 }

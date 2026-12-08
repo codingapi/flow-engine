@@ -1,5 +1,9 @@
 package com.codingapi.flow.action.actions;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
@@ -37,6 +41,10 @@ public class DelegateAction extends BaseAction {
      * 最大可选人数，-1 表示不限制，正整数表示可选人员的最大数
      */
     private int maxOperatorCount = -1;
+
+    public void setScriptRef(FlowScriptRef ref) {
+        this.script = ref == null ? null : new OperatorLoadScript(ref);
+    }
 
     public void setScript(String script) {
         if (StringUtils.hasText(script)) {
@@ -123,8 +131,9 @@ public class DelegateAction extends BaseAction {
 
     public static DelegateAction fromMap(Map<String, Object> data) {
         DelegateAction action = BaseAction.fromMap(data, DelegateAction.class);
-        String script = (String) data.get("script");
-        action.setScript(script);
+        Object script = data.get("script");
+        action.setScriptRef(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.OPERATOR_LOAD, script, "DelegateAction#script"));
         Object maxOperatorCount = data.get("maxOperatorCount");
         if (maxOperatorCount != null) {
             action.setMaxOperatorCount(((Number) maxOperatorCount).intValue());
@@ -136,7 +145,7 @@ public class DelegateAction extends BaseAction {
     public Map<String, Object> toMap() {
         Map<String, Object> data = super.toMap();
         if (script != null) {
-            data.put("script", script.getScript());
+            data.put("script", FlowScriptJsonContext.getInstance().toJsonValue(script.getScript(), "DelegateAction#script"));
         }
         // 仅在非默认值（-1）时写出 maxOperatorCount，历史数据保持向后兼容
         if (maxOperatorCount != -1) {

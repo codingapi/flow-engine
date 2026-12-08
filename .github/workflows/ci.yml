@@ -27,6 +27,28 @@ jobs:
           java-version: 17
           cache: maven
 
+      # 0.0.1 已提交到 Maven 中央仓库（审核中），审核期间可能暂不可解析：
+      # 先检出上游固定提交并以 -Drevision=0.0.1 安装到本地仓库，保证 CI 可复现。
+      - name: Checkout springboot-script
+        uses: actions/checkout@v4
+        with:
+          repository: codingapi/springboot-script
+          ref: 7a6a700bcba3ce8e02fae04b6369f1a940231300
+          path: .ci/springboot-script
+
+      - name: Install springboot-script
+        run: mvn -q -f .ci/springboot-script/pom.xml install -DskipTests -Drevision=0.0.1
+
+      # issue #326：framework 只允许依赖脚本 annotation，执行/存储必须经 Gateway 下沉到 infra-script。
+      - name: Check framework dependency boundary
+        run: |
+          TREE=$(./mvnw -q -pl flow-engine-framework dependency:tree -Dscope=compile 2>/dev/null)
+          if echo "$TREE" | grep -E "springboot-script-(framework|infra|starter)"; then
+            echo "flow-engine-framework must not depend on script execution/storage modules"
+            exit 1
+          fi
+          echo "framework script dependency boundary OK"
+
       - name: Compile
         run: ./mvnw clean compile -P travis
 
@@ -37,7 +59,7 @@ jobs:
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: flow-engine-framework/target/site/jacoco/jacoco.xml
+          files: flow-engine-framework/target/site/jacoco/jacoco.xml,flow-engine-starter-infra/script/target/site/jacoco/jacoco.xml
           fail_ci_if_error: true
           verbose: true
 

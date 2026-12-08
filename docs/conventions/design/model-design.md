@@ -56,20 +56,18 @@ DDD 的核心不是聚合根、不是值对象，是**分层**：把业务、数
 | 层 | 职责 | 本仓库对应 | 禁止 |
 |---|---|---|---|
 | 业务（Domain） | 业务规则与状态流转，纯模型 | `node` `action` `strategy` `workflow` `record` `operator` `form` `service`（编排）`event` | JPA 注解、SQL、HTTP、脚本引擎调用 |
-| 数据（Repository） | 领域对象的持久化与查询 | `repository`（接口）+ `flow-engine-starter-infra`（JPA 实现、Convertor） | 承载业务判断 |
+| 数据（Repository） | 领域对象的持久化与查询 | `repository`（接口）+ `flow-engine-starter-infra-db`（JPA 实现、Convertor） | 承载业务判断 |
 | 技术细节（Infrastructure） | 框架接入、序列化、脚本运行时、REST | `flow-engine-starter`（自动配置）、`starter-api`、`starter-query`、`script/runtime`、`javscript` | 被 Domain 反向依赖 |
 
 判据：**换掉一个技术选型（ORM、脚本引擎、Web 框架），业务模型应当零改动。** 做不到，说明某一层已经把另一层焊死了。
 
-### 三处已知渗透（登记，不要求立刻改）
+### 两处已知分层渗透（登记）
 
 1. **`IRepositoryHolder` 一个端口暴露了四种角色**：`XxxRepository`（数据）、`FlowService` / `FlowRecordService` / `WorkflowService`（业务编排）、`FlowOperatorGateway`（外部能力）、`createDelayTriggerService(...)`（工厂方法）。调用方从类型上已经看不出自己站在哪一层——这和「工具类返回值没有归属」是同一个病：**端口没有层**。
 
-2. **`flow-engine-framework` 直接依赖 `springboot-starter-script`（Groovy 运行时）。** `script` 包本质是「领域规则的可配置化表达」，但它的执行引擎是技术细节。理想形态是 Domain 只依赖 `IScriptExecutor` 端口，Groovy 实现留在 infrastructure。
+2. **`WorkflowService.importWorkflow` 调 `Base64Utils.toJson(body)` 做 base64 + `data:` 前缀剥离。** 上传格式属于接入层，却出现在业务服务里；而 `Base64Utils` 这个名字承诺「Base64 编解码」，方法却叫 `toJson` 且只做解码，返回的其实是原始文本——名字、方法名、实际职责三者都不一致。它的异常分支 `base64.substring(0, 30)` 在长度不足 30 时还会抛 `StringIndexOutOfBoundsException`，因为这段代码没有测试守护。
 
-3. **`WorkflowService.importWorkflow` 调 `Base64Utils.toJson(body)` 做 base64 + `data:` 前缀剥离。** 上传格式属于接入层，却出现在业务服务里；而 `Base64Utils` 这个名字承诺「Base64 编解码」，方法却叫 `toJson` 且只做解码，返回的其实是原始文本——名字、方法名、实际职责三者都不一致。它的异常分支 `base64.substring(0, 30)` 在长度不足 30 时还会抛 `StringIndexOutOfBoundsException`，因为这段代码没有测试守护。
-
-这三处不是「架构错了」，是历史包袱。规范的作用是：**新增代码不得再加深渗透**，存量按 #309 的节奏处理。
+这两处不影响现有流程运行，但属于明确的分层错位。规范的作用是：**新增代码不得再加深渗透**；触碰相关代码时按本规范的分层要求处理。
 
 ## 第一层：职责
 
@@ -89,18 +87,7 @@ DDD 的核心不是聚合根、不是值对象，是**分层**：把业务、数
 
 ### 职责 ≠ 功能清单
 
-反例（现存）：
-
-```java
-public class OperatorAssignmentService {
-    private OperatorAssignmentService() { }
-
-    public static boolean hasAssignment(FlowSession session, String nodeId) { ... }
-    public static ... // 另外两个方法与 hasAssignment 互不相关
-}
-```
-
-它没有状态、没有依赖，三个方法彼此无关。这不是一个模型，是一个函数集合借用了「Service」的名字。它真实需要的职责只是「判断某节点是否已分配操作人」——一个方法、一个对象，其余归回调用方或 `FlowSession`。
+反例形态：一个类里挂着若干互不相关的公有方法，它们没有共享状态、没有共同依赖，只因为「都跟流程有关」被放进同一个类。这不是一个模型，是一个函数集合借用了 `Service` 的名字。
 
 硬判据：**把类里所有公有方法排成一列，如果它们共享的只有包名，那它们不是一个类的职责。**
 
@@ -114,7 +101,7 @@ public class OperatorAssignmentService {
 - `XxxContext` 承诺：进程内唯一状态；
 - `XxxRepository` 承诺：只做存取。
 
-名字与实际不符，后续所有人都会按名字用错，而且没有人会去读实现来纠正。`OperatorIdentityPolicy` 同时是全局配置持有者（`private static volatile matchMode`）和判定逻辑，`Policy` 这个后缀掩盖了它是单例状态；`Base64Utils` 则把一个上传格式的解码伪装成了通用编解码工具。
+名字与实际不符，后续所有人都会按名字用错，而且没有人会去读实现来纠正。`OperatorIdentityContext` 只持有匹配模式，判定本身落在 `OperatorKey#matches`；`Base64Utils` 则把一个上传格式的解码伪装成了通用编解码工具。
 
 ## 第二层：抽象
 
@@ -128,7 +115,7 @@ public class OperatorAssignmentService {
 
 不是「有两处相似就抽」，那是过早抽象。触发条件只有两条：
 
-- 同一个概念被 ≥2 个协作者以**相同语义**需要。例：「脚本返回值 → 参与人」被取人脚本、异常脚本、上一节点取人、分配回查四处需要，且语义完全一致 → 必须提炼成唯一模型，否则会出现四份各自演化的实现（本仓库历史上确实演化了三份）。
+- 同一个概念被 ≥2 个协作者以**相同语义**需要。例：「脚本返回值 → 参与人」被取人脚本、异常脚本、上一节点取人、分配回查四处需要，且语义完全一致 → 必须提炼成唯一模型，否则会出现多份各自演化的实现。
 - 或者它是某条业务规则的**唯一定义点**。例：身份匹配策略。即使只有一处调用，也需要一个地方回答「什么算同一个人」，否则今天在审批里放宽、明天在撤回里收紧，就会出现「能审批但不能撤回」的半开状态。
 
 判断口径：**复用不是目的，唯一真源才是。**
@@ -157,7 +144,7 @@ Parnas 的信息隐藏原则：模块边界应该沿着「可能变化的方向�
 
 正例：新增加签动作 = 新增一个 `Action` 子类，`ActionManager` 只做登记；新增一种脚本返回形态 = 新增元素类型，主流程不动。
 
-反例：`resolve()` 里那条 5 分支的 `instanceof` 链——每加一种形态都必须改主流程（#308 要修的就是这个）。
+反例：主流程里按元素类型写多分支 `instanceof`——每加一种形态都必须改主流程。
 
 **抽象的目的，是让「新增」落在新类型上，而不是落在老方法的 `if` 里。**
 
@@ -221,14 +208,10 @@ Workflow（流程定义）
 
 反过来也成立：**模式选不出来，通常不是「这个类还不需要设计」，而是职责没拆开。**
 
-现存错配：
+现有错配：
 
 | 类 | 名字承诺 | 实际职责 | 修法 |
 |---|---|---|---|
-| `OperatorAssignmentService` | 业务服务 | 3 个互不相关的静态方法 | 收为 1 个判定方法，挂到 `FlowSession` 或独立对象 |
-| `OperatorIdentityPolicy` | 只做判定 | 6 个静态方法 + 全局可变配置 | 拆 `...PolicyContext`（配置）+ 判定对象 |
-| `OperatorIdentityGuard` | 运行期检查 | 静态去重缓存 + 告警 | 缓存归 Context，检查归对象 |
-| `OperatorScriptResultResolver` | 解析器 | 静态工具类（4 个重载） | 构造注入对象 + 元素类型（#308） |
 | `Base64Utils` | Base64 编解码 | 上传格式解码（`data:` 前缀剥离） | 移到接入层，改名为上传格式解析器 |
 
 ## 水平：职责的尺度递归
@@ -264,22 +247,12 @@ Workflow（流程定义）
 
    凡是要读外部状态、要回查、要抛业务异常的，都不属于这两类。
 
-### 改造前 / 改造后
+### 对象化示例
+
+以 `OperatorScriptResultResolver` 为例：上下文进字段，一个公有入口，调用方不需要在多个重载之间做选择。
 
 ```java
-// 前：静态工具类，4 个重载，上下文靠参数传
 public final class OperatorScriptResultResolver {
-    private OperatorScriptResultResolver() { }
-    public static List<IFlowOperator> resolve(FlowSession session, Object result) { ... }
-    public static List<IFlowOperator> resolve(FlowSession session, Object result, String scriptType) { ... }
-    public static List<IFlowOperator> resolve(IRepositoryHolder holder, Object result) { ... }
-    public static List<IFlowOperator> resolve(IRepositoryHolder holder, Object result, String scriptType) { ... }
-}
-```
-
-```java
-// 后：对象，上下文进字段，一个公有入口
-public class OperatorScriptResultResolver {
 
     private final IRepositoryHolder repositoryHolder;
     private final String scriptType;
@@ -297,7 +270,6 @@ public class OperatorScriptResultResolver {
     public List<IFlowOperator> resolve(Object scriptResult) { ... }
 
     private List<OperatorScriptElement> parse(Object scriptResult) { ... }
-    private Map<String, IFlowOperator> load(List<OperatorKey> keys) { ... }
 }
 ```
 
@@ -317,7 +289,7 @@ sealed interface OperatorScriptElement {
 架构质量的上限由业务正确性决定，而正确性只能由用例证明。落地为三条硬规矩：
 
 1. **新增能力先写失败用例。** 没有红灯，就没有「问题存在」的证明，绿灯也就没有意义。
-2. **重构的验收 = 行为契约零变化 + 既有断言语义零改动。** 只允许改调用形式（如 `resolve(...)` → `new Resolver(...).resolve(...)`），不允许顺手改断言。#308 的 12 个用例就按这条验收。
+2. **重构的验收 = 行为契约零变化 + 既有断言语义零改动。** 只允许改调用形式（如 `resolve(...)` → `new Resolver(...).resolve(...)`），不允许顺手改断言。
 3. **端口（接口）只在「依赖在测试里无法真实构造」时引入**：时间、外部系统、随机数、网络、文件系统。
    - 正例：`FlowOperatorGateway`（外部用户体系）、`IRepositoryHolder`（数据库）
    - 反例：给一段纯计算逻辑加接口 + 实现，只为在测试里 mock 它
@@ -390,7 +362,7 @@ E 可验证
 | `XxxService` | 必须有实例状态或构造注入依赖；空私有构造 + `public static` 直接判为缺陷 |
 | `XxxContext` / `Cache` / `Registry` | 只允许 `getInstance()` 一个静态入口 |
 | `XxxFactory` / `Builder` | 内部不得执行回查、落库等业务流程 |
-| `XxxUtil` / `Utils` / `Helper` / `Tool` | **禁止新增**；存量遇到时改成对象或归入正确的层，而不是继续加方法 |
+| `XxxUtil` / `Utils` / `Helper` / `Tool` | **禁止新增**；既有工具类遇到时改成对象或归入正确的层，而不是继续加方法 |
 
 ## 评审清单
 
@@ -448,6 +420,6 @@ grep -rn "jakarta.persistence\|org.springframework.web\|GroovyScript" \
 
 ## 关联
 
-- 样板改造：#308 `OperatorScriptResultResolver`
-- 存量盘点（含三处分层渗透的处置）：#309
-- 讨论来源：#310
+- 身份模型与判定：`docs/capabilities/flow-engine-framework/operator-identity.md`
+- 脚本模型与网关：`docs/capabilities/flow-engine-framework/script.md`
+- 仓储抽象与持有者：`docs/Integration/repository-integration.md`

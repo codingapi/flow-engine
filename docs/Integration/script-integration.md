@@ -1,27 +1,27 @@
-# 流程默认脚本（Groovy 脚本机制）
+> 模块：flow-engine-framework · 范围：流程 12 类 Groovy 脚本的 REF 模型、执行上下文、默认脚本、持久化与迁移 · 前置：无
 
-流程引擎的节点行为、动作行为、操作人加载等大量能力通过 **Groovy 脚本**表达。脚本内容以 18 位动态生成的 key 注册，并固化进流程运行时快照。本文档介绍脚本的类型、执行上下文 API、默认脚本、以及如何替换默认脚本。
+流程引擎的节点行为、动作行为、操作人加载等能力通过 **Groovy 脚本**表达。脚本在业务对象上是 `FlowScriptRef`（key + content，框架自有契约），流程定义落库时只写 key，正文统一存 `t_script_key`；设计器/前端拿到 `{key, content}`。脚本的方法名、返回类型、绑定与请求对象由 `FlowScriptTypes` 的元数据定义。
 
-## 1. 脚本类型总览（12 种）
+## 1. 脚本类型总览
 
-脚本由 `FlowGroovyScriptFactory`（`flow-engine-framework/.../script/factory/FlowGroovyScriptFactory.java`）创建。每种脚本有固定的 `typeOne`（恒为 `"flow"`）、`typeTwo`（脚本类型标识）、返回类型与请求对象：
+类型定义在 `flow-engine-framework/.../script/ref/FlowScriptTypes.java`。`metaType` 统一为 `flow.<typeTwo>`，与脚本表的 `meta_type` 列一一对应。
 
-| 脚本类型（typeTwo） | 工厂方法 | returnType | 请求对象 | 所在包装类 |
-|---|---|---|---|---|
-| `router-script` | `createRouterScript` | `String` | `GroovyScriptRequest` | `RouterNodeScript` |
-| `node-title` | `createNodeTitleScript` | `String` | `GroovyScriptRequest` | `NodeTitleScript` |
-| `condition` | `createConditionScript` | `Boolean` | `GroovyScriptRequest` | `ConditionScript` |
-| `trigger` | `createTriggerScript` | `Void` | `GroovyScriptRequest` | `TriggerScript` |
-| `sub-process` | `createSubProcessScript` | `Object` | `GroovyScriptRequest` | `SubProcessScript` |
-| `sub-process-result` | `createSubProcessResultScript` | `Boolean` | `GroovyScriptRequest` | `SubProcessResultScript` |
-| `operator-load` | `createOperatorLoadScript` | `List` | `GroovyScriptRequest` | `OperatorLoadScript` |
-| `operator-match` | `createOperatorMatchScript` | `Boolean` | **`GroovyWorkflowRequest`** | `OperatorMatchScript` |
-| `error-trigger` | `createErrorTriggerScript` | `Object` | `GroovyScriptRequest` | `ErrorTriggerScript` |
-| `action-display` | `createActionDisplayScript` | `Boolean` | `GroovyScriptRequest` | `ActionDisplayScript` |
-| `action-custom` | `createActionCustomScript` | `String` | `GroovyScriptRequest` | `ActionCustomScript` |
-| `action-reject` | `createActionRejectScript` | `String` | `GroovyScriptRequest` | `ActionRejectScript` |
+| `metaType` | returnType | 请求对象 | 包装类 |
+|---|---|---|---|
+| `flow.router-script` | `String` | `GroovyScriptRequest` | `RouterNodeScript` |
+| `flow.node-title` | `String` | `GroovyScriptRequest` | `NodeTitleScript` |
+| `flow.condition` | `Boolean` | `GroovyScriptRequest` | `ConditionScript` |
+| `flow.trigger` | `Void` | `GroovyScriptRequest` | `TriggerScript` |
+| `flow.sub-process` | `Object` | `GroovyScriptRequest` | `SubProcessScript` |
+| `flow.sub-process-result` | `Boolean` | `GroovyScriptRequest` | `SubProcessResultScript` |
+| `flow.operator-load` | `List` | `GroovyScriptRequest` | `OperatorLoadScript` |
+| `flow.operator-match` | `Boolean` | `GroovyWorkflowRequest` | `OperatorMatchScript` |
+| `flow.error-trigger` | `Object` | `GroovyScriptRequest` | `ErrorTriggerScript` |
+| `flow.action-display` | `Boolean` | `GroovyScriptRequest` | `ActionDisplayScript` |
+| `flow.action-custom` | `String` | `GroovyScriptRequest` | `ActionCustomScript` |
+| `flow.action-reject` | `String` | `GroovyScriptRequest` | `ActionRejectScript` |
 
-所有脚本的 `method` 均为 `"run"`，`binds` 均为 `{ "$bind": GroovyScriptBind.class }`。
+所有脚本的 `method` 均为 `"run"`，`binds` 均为 `{ "$bind": GroovyScriptBind.class }`。引入 `flow-engine-starter-infra-script` 时由 `ScriptMetadataProvider` 启动注册；无 Spring 容器时由集成方显式注册元数据。
 
 ### 脚本在引擎中的使用位置
 
@@ -33,7 +33,7 @@
 | `TriggerScript` | 触发节点执行副作用（忽略返回值） | `TriggerStrategy` |
 | `SubProcessScript` | 生成子流程发起请求（返回 `FlowCreateRequest` 或集合） | `SubProcessStrategy` |
 | `SubProcessResultScript` | 判定子流程是否全部结束 | `SubProcessStrategy` |
-| `OperatorLoadScript` | 加载节点操作人（返回 `List<Long>` / `List<OperatorKey>` / `List<IFlowOperator>`，可混用，见下） | `OperatorLoadStrategy` |
+| `OperatorLoadScript` | 加载节点操作人（返回 `List<Long>` / `List<OperatorKey>` / `List<IFlowOperator>`，可混用） | `OperatorLoadStrategy` |
 | `OperatorMatchScript` | 校验发起人是否允许发起流程 | `Workflow.matchCreatedOperator` |
 | `ErrorTriggerScript` | 匹配不到操作人时的兜底（跳节点 / 兜底操作人） | `ErrorTriggerStrategy` |
 | `ActionDisplayScript` | 控制动作是否展示 | `ActionDisplay.show` |
@@ -75,7 +75,7 @@ request.getCurrentOperator() / getCurrentOperatorId() / getCurrentOperatorName()
 request.findPreviousNodeOperatorIds()       // List<Long> 上一节点实际审批人 id（排除自动办结）
 request.findPreviousNodeOperators()         // List<IFlowOperator> 上一节点实际审批人（含身份）
 
-// 身份（issue #288 / #303）
+// 身份
 request.getCreatedOperatorIdentity()        // 创建者身份（空串 = 默认身份）
 request.getCurrentOperatorIdentity()        // 当前操作者身份
 request.getSubmitOperatorIdentity()         // 提交人身份
@@ -123,8 +123,8 @@ $bind.getBean("beanName", MyService.class)
 $bind.getBeans(MyService.class)                     // 获取全部实现
 $bind.getRecordById(recordId)                       // 按 id 获取流程记录 FlowRecord
 $bind.getOperatorById(userId)                       // 获取操作人（默认身份）
-$bind.getOperatorByIdentity(userId, identity)       // 按身份回查操作人（issue #288）
-$bind.getOperatorKey(userId, identity)              // 只构造 OperatorKey，不回查（issue #303）
+$bind.getOperatorByIdentity(userId, identity)       // 按身份回查操作人
+$bind.getOperatorKey(userId, identity)              // 只构造 OperatorKey，不回查
 $bind.findOperatorsByIds([1L, 2L, 3L])              // 批量获取操作人
 ```
 
@@ -143,10 +143,10 @@ $bind.findOperatorsByIds([1L, 2L, 3L])              // 批量获取操作人
 约定：
 
 - 顶层可写单值（`return request.getCreatedOperatorId()`），按单元素处理；
-- 非正数人员 id（存量脚本用 `[-1]` 表示「无审批人」）会被跳过，不抛异常；
+- 非正数人员 id（脚本可用 `[-1]` 表示「无审批人」）会被跳过，不抛异常；
 - 其他非法元素抛 `FlowValidationException`，消息带脚本类型、元素类型与元素内容；
 - 默认模板为 `return [request.getCreatedOperatorKey()]`（创建者以发起身份参与）；
-  存量流程定义里的旧脚本 `return [request.getCreatedOperatorId()]` 行为不变，仍落默认身份。
+- 返回 `Long` 时按默认身份处理；需要身份时返回 `OperatorKey` 或 `IFlowOperator`。
 
 详见 [多身份参与](./operator-identity.md) 3.4。
 
@@ -180,118 +180,103 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 | `SCRIPT_DEFAULT_SUB_PROCESS_RESULT` | 全部子流程结束后继续 | — | `def run(request){ return request.findSubProcessRecords(request.getCurrentNode().getId()).size() == request.getSubProcessTotal(); }` |
 | `SCRIPT_DEFAULT_TRIGGER` | 示例触发节点（打印触发日志） | — | `def run(request){ print('hello trigger node.\n'); }` |
 
-## 4. 脚本注册与生命周期
+## 4. 脚本引用与生命周期
 
-### 4.1 脚本对象（`GroovyScript`）
+### 4.1 业务对象：`FlowScriptRef`
 
-来自外部依赖 `com.codingapi.springboot:springboot-starter-script:17.3.1`。构造方式：
+- 12 个包装类、17 个槽位的脚本字段均为 `FlowScriptRef`，并用 `@GroovyScript(type = ..., mode = ScriptMode.REF)` 标注；只写 `type` 不写 `mode` 会按默认 KEY 解析并在扫描时失败。
+- `FlowScriptRef.of(content)` 表示尚未保存的新脚本；`FlowScriptRef.of(key, content)` 表示已保存脚本。正文不可变（`change` 返回新实例），key 只允许 `null → 值` 回填（`bindKey`）。
+- 已有 key 但正文为空时，保存前由 `FlowScriptRefs.save` 从运行时快照/脚本表补齐；补不到直接失败，禁止把空正文写回脚本行。
+- 同一个 `FlowScriptRef` 实例不允许跨槽位共享：保存 Gateway 按对象身份去重且不报错，共享会导致一次 key 回填串掉多个槽位；`FlowScriptRefs` 会显式拒绝。
 
-```java
-GroovyScript groovyScript = GroovyScript.builder(key)
-        .script(scriptContent)
-        .method("run")
-        .returnType(String.class)
-        .typeOne("flow")
-        .typeTwo("router-script")
-        .binds(Map.of("$bind", GroovyScriptBind.class))
-        .requests(Map.of("request", GroovyScriptRequest.class))
-        .build();
-```
+### 4.2 JSON 边界：key 与 ref 两种视图
 
-### 4.2 生命周期（临时 → 正式 → 版本隔离）
+`FlowScriptJsonContext` 是唯一换算入口：
 
-```
-工厂创建（key = FlowIDGeneratorGatewayContext.generateFlowScriptKey()，18 位）
-  → groovyScript.temp()          临时注册（TempGroovyScriptContext，15 分钟有效）
-  → 保存流程时扫描 @GroovyScript 字段批量 save() 落库（正式注册）
-  → 版本创建时 resetScripts() 将每个 key copy(新key) 实现版本隔离
-```
+| 视图 | 用途 | 脚本字段形态 |
+|---|---|---|
+| `KEY` | `t_flow_workflow` / `t_flow_workflow_version` / `t_flow_workflow_runtime.workflow`、导入导出 | key；纯内存序列化遇到未保存脚本时回退正文 |
+| `REF` | 设计器加载 / 新建流程 / 新建节点 / 新建自定义动作 | `{key, content}`；新脚本 key 可为空 |
 
-- **扫描**：`GroovyScriptAnnotationScannerUtils.findGroovyScriptFields(workflow)` 扫描对象图中所有 `@GroovyScript` 标记的 String 字段（存的是 key）。
-- **保存**：`WorkflowService.saveWorkflowVersion` 内调用 `WorkflowGroovyScriptUtils.saveScripts(workflow)`。
-- **版本隔离**：`WorkflowGroovyScriptUtils.resetScripts` 把每个 key 的脚本内容 `copy()` 到新 key 并保存、回写字段。
-- **删除**：`WorkflowGroovyScriptUtils.deleteScripts` → `GroovyScriptRepositoryContext.delete(key)`。
+- `Workflow.toJson()` 是持久化视图；`Workflow.toDesignJson()` 是设计器视图。
+- `Workflow.formJson(json)` 用于本机解析；`Workflow.formJson(json, contents)` 用于导入/运行时快照，`contents` 是 key → content。
+- `fromJson` 接受字符串 key、内联正文或 `{key, content}`；key 缺正文时 fail-fast（异常包含 key 和槽位）。`fromLegacyString` 用于 `setScript(String)` 兼容入口，裸 key 不在 set 时回查正文，留到保存/执行阶段处理。
+- `FlowScriptRef` 没有 `getKey`/`getContent`，fastjson 直接序列化会得到 `{"new":false}`；设计器 JSON 必须用 `{key, content}` 显式 Map/DTO。
 
-### 4.3 运行时快照隔离（关键机制）
+### 4.3 保存 / 版本复制 / 删除
 
-- 流程发起时 `WorkflowRuntime` 构造器执行 `snapshotScripts()`，把流程全部脚本内容固化为 `Map<key, 内容>` 存入 `WorkflowRuntime.scripts`。
-- 引擎各入口（`FlowCreateService`/`FlowActionService`/……）把快照写入 `FlowRuntimeScriptLocalCache`（ThreadLocal）。
-- `FlowScriptRuntimeContext.getGroovyScript(key)` 在运行态用**快照内容**重建独立 `GroovyScript`，而编译缓存以脚本内容 SHA256 为键 —— 因此**设计期修改脚本不会影响在途流程**。
+保存路径（`WorkflowService.saveWorkflowVersion`）：
 
-### 4.4 脚本仓储（下游必须提供）
+1. 解析设计 JSON → 业务对象（脚本引用带正文或 key）。
+2. `FlowScriptRefs.save(workflow)`：补齐已有 key 的正文 → `FlowScriptRepositoryGateway.saveAll(records)` 批量 upsert → 新脚本生成 key 并回填。
+3. `toMap()` / `toJson()` 只写 key，落 `t_flow_workflow` / `t_flow_workflow_version`。
+4. `FlowScriptRefs.assertAllPersisted(workflow)` 兜底：持久化视图不允许再出现无 key 的脚本。
+5. 以上步骤与流程/版本落库在同一事务内（`WorkflowService` 保存入口带 `@Transactional`）。
 
-脚本持久化依赖外部 SPI，业务方必须提供两个实现并自注册（参考 `flow-engine-example`）：
+版本与删除：
 
-```java
-// 1. 正式脚本仓储
-public class GroovyScriptRepositoryImpl implements GroovyScriptRepository,
-        InitializingBean {
-    @Override
-    public void afterPropertiesSet() {
-        GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(this);
-    }
-    // save/delete/get 委托自己的持久化
-}
+- **普通保存**（`saveWorkflow`，`creatable=false`）：已有 key 的脚本按 key 更新正文，不轮换 key；无 key 的新脚本创建。
+- **创建新版本**（`creatable=true`）：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，本次保存不清理旧 key。
+- **孤儿清理**：普通保存后只删除「本流程保存前引用、保存后不再引用，且未被其他流程/版本引用」的 key；读取其他流程失败时保留全部候选行，宁可留存孤儿也不误删。
+- **删除流程/版本**：先删除流程与版本定义，再清理仅被本流程引用且未被其他流程/版本引用的 key；脚本行缺失时删除仍可完成，重复删除幂等。
+- **REPLACE 导入**：只替换流程/版本定义，不物理删除已有脚本行；旧 key 是否清理由上述引用检查决定。
 
-// 2. 临时脚本仓储
-public class TempGroovyScriptRepositoryImpl implements TempGroovyScriptRepository,
-        InitializingBean {
-    @Override
-    public void afterPropertiesSet() {
-        TempGroovyScriptRepositoryContext.getInstance().setTempGroovyScriptRepository(this);
-    }
-    // get/save/delete/find(PageRequest)
-}
-```
+> `FlowScriptRefScanner` 直接扫描流程对象图并产出扁平化的 `FlowScriptRecord`，保存时交给 `FlowScriptRepositoryGateway.saveAll`；不依赖上游扫描器的对象图深度限制。
+
+### 4.4 运行时快照
+
+- `WorkflowRuntime` 构造时由 `FlowScriptRefs.snapshot(workflow)` 从业务对象收集 `key → content`，存入 `WorkflowRuntime.scripts`。
+- `WorkflowRuntime.toWorkflow()` 调用 `Workflow.formJson(workflow, scripts)`，用快照正文还原脚本引用，不依赖线程缓存装载顺序。
+- `FlowScriptRuntimeContext.invoke(metaType, ref, binds, args)`：优先 `FlowRuntimeScriptLocalCache` 快照正文，其次 ref 正文，最后脚本表；编译缓存按正文 SHA256 键控，所以设计期修改脚本不会影响在途流程。
+
+### 4.5 脚本存储与装配
+
+| 事项 | 说明 |
+|---|---|
+| 表 | `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`） |
+| 仓储 | `flow-engine-starter-infra-script` 依赖 `springboot-script-starter`，提供 `ScriptKeyRefRepository` 的 JDBC 实现并注册到 `ScriptKeyRefContext`；example 不自建脚本仓储 |
+| 元数据 | `flow-engine-starter-infra-script` 把 `FlowScriptTypes.metadata()` 映射并注册到脚本库 |
+| key 规则 | `flow-engine-starter-infra-script` 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
+| REST | `springboot-script-starter` 提供 `/api/script`；兼容层 `/api/groovy-script/*` 默认开启，其中 `/save` 只覆盖已存在脚本 |
+| 程序化接入 | 未引入 infra-script 时必须实现并注册 `FlowScriptExecutorGateway` / `FlowScriptRepositoryGateway`；framework 启动/调用 fail-fast |
+| 表结构 | 见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)；`t_groovy_script*` 仅作历史数据保留，流程侧只读写 `t_script_key` |
+
+### 4.6 前端契约
+
+- 设计器 API 一律返回 `{key, content}`；`create` / `create-node` / `create-custom-action` **不生成 key、不写脚本行**，只在保存流程时统一创建/更新。
+- 前端按 `metaType + content` 编辑脚本，不按 key 获取正文或元数据。
+- 编辑器只更新前端状态，不按 key 即时保存；脚本正文随流程定义一起提交。
+- 保存流程时：无 key 的 ref → 新建脚本行并回填 key；有 key 的 ref → 按 key 更新正文；与流程定义落库同事务。
+- 新节点/默认脚本在保存前 key 为空，编辑器必须支持空 key；保存后使用返回的 `{key, content}` 更新前端状态。
 
 ## 5. 替换默认脚本
 
 ### 5.1 全局替换（`IScriptRegistry`）
 
-实现 `IScriptRegistry` 接口并注册到单例，即可替换**全部默认脚本**（未配置脚本时使用你提供的默认值）：
+实现 `IScriptRegistry` 并注册到 `ScriptRegistryContext`，即可替换全部默认脚本。**返回值是脚本正文，不是 key**：新脚本在保存流程定义时才落库生成 key。
 
 ```java
 public class CustomScriptRegistry implements IScriptRegistry {
-    @Override public String getRouterScript() { /* 返回 key 或 null */ }
-    @Override public String getNodeTitleScript() { return null; }
+    @Override public String getRouterScript() { return "def run(request){ return request.getStartNode().getId() }"; }
+    @Override public String getNodeTitleScript() { return "def run(request){ return '自定义标题' }"; }
     // ... 12 个方法全部实现（返回 null 表示无默认脚本）
 }
 
-// 启动时注册
 ScriptRegistryContext.getInstance().setRegistry(new CustomScriptRegistry());
 ```
 
-接口定义（`flow-engine-framework/.../script/registry/IScriptRegistry.java`）：
+默认实现 `DefaultScriptRegistry` 直接返回 `ScriptDefaultConstants` 的正文常量，不创建临时脚本。
 
-```java
-public interface IScriptRegistry {
-    String getRouterScript();
-    String getNodeTitleScript();
-    String getConditionScript();
-    String getTriggerScript();
-    String getSubProcessScript();
-    default String getSubProcessResultScript() { return getConditionScript(); }
-    String getOperatorLoadScript();
-    String getOperatorMatchScript();
-    String getErrorTriggerScript();
-    String getActionCustomScript();
-    String getActionDisplayScript();
-    String getActionRejectScript();
-}
-```
+### 5.2 单流程配置
 
-默认实现 `DefaultScriptRegistry.getXxxScript()` 调用 `FlowGroovyScriptFactory.createXxxScript(ScriptDefaultConstants.SCRIPT_DEFAULT_XXX)` 创建临时脚本并返回其 key。
+每个节点策略/动作中的脚本字段都是 REF 槽位（如 `OperatorLoadStrategy.operatorLoadScript`）。设计器返回 `{key, content}`，编程式构建可直接传 `FlowScriptRef.of(content)`；保存流程定义时统一写入 `t_script_key`。
 
-### 5.2 单流程配置（`@GroovyScript` 字段）
+## 6. 脚本执行引擎
 
-每个节点的策略/动作对象中的脚本字段（如 `OperatorLoadStrategy.operatorLoadScript`）本身就是 `@GroovyScript` 标记的字符串字段，通过设计器或编程式构建写入具体的脚本 key 即可实现单流程定制。
-
-## 6. 脚本执行引擎（外部 starter-script）
-
-- 编译/执行：`GroovyScriptRuntime`（`GroovyShell` + 按 SHA256 内容键控的 LRU 编译缓存，默认上限 10240）。
-- 临时脚本缓存：`TempGroovyScriptContext`，默认 15 分钟过期（`codingapi.script.tempValidTime`）。
-- 脚本对象缓存：`GroovyScriptCacheContext`（按 key，LRU 10*1024）。
-- REST 接口：`/api/groovy-script/*`（compile / getScript / getMetadata / save），由依赖 starter 自动注册。
+- 执行入口：framework 的 `FlowScriptExecutorGateway`；生产实现 `flow-engine-starter-infra-script` 委托 `ScriptExecutor`，方法名/返回类型/出入参来自 infra-script 注册的 `FlowScriptTypes` 元数据。
+- 编译缓存：按脚本正文 SHA256 键控的 LRU 缓存，默认上限 10240。
+- 草稿：流程侧不使用脚本库的 DRAFT 能力，只使用 `saveAll`（新 key 创建、已有 key 更新）。
+- REST：`/api/script`（新）与 `/api/groovy-script/*`（兼容）。
 
 ## 7. 脚本辅助工具
 
@@ -302,4 +287,4 @@ clearComments(String script)     // 去除 // 单行注释后 trim
 getReturnScript(String script)   // 提取 def run(...) 中的 return 表达式（供 ActionCustomScript.getTriggerType 静态解析触发类型）
 ```
 
-`ActionCustomScript.getTriggerType()` 不执行脚本，直接静态解析脚本里的 return 字面量得到动作触发类型。
+`ActionCustomScript.getTriggerType()` 不执行脚本，直接读取 `script.content()` 并静态解析 return 字面量得到动作触发类型。

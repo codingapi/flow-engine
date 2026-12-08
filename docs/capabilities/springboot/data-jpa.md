@@ -6,7 +6,7 @@ status: 已实现
 scope: 后端
 source: 框架:Spring Boot
 import: "com.codingapi.springboot:springboot-starter-data-fast"
-framework_version: "由 codingapi.framework.version 17.3.1 管理"
+framework_version: "由 codingapi.framework.version 17.3.4 管理"
 ---
 
 ## 解决什么问题
@@ -31,7 +31,7 @@ framework_version: "由 codingapi.framework.version 17.3.1 管理"
 
 ### 在 Flow Engine 中的使用
 
-`flow-engine-starter-infra` 模块使用 Spring Data JPA：
+`flow-engine-starter-infra-db` 模块使用 Spring Data JPA：
 - 定义 JPA Entity（`WorkflowEntity`、`FlowRecordEntity` 等）
 - 实现基于 `FastRepository` 的 JPA Repository 接口
 - 通过 `Convertor` 在 Entity 和领域模型间转换

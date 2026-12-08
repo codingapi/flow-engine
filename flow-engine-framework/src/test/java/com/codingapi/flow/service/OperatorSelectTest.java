@@ -766,13 +766,16 @@ class OperatorSelectTest {
     @Test
     void testRangeScriptSerialization() {
         OperatorLoadStrategy strategy = OperatorLoadStrategy.initiatorSelectStrategy("def run(request){return [2,3]}");
+        com.codingapi.flow.script.ref.FlowScriptRefs.save(strategy);
         Map<String, Object> map = strategy.toMap();
         assertEquals("INITIATOR_SELECT", map.get("selectType"));
-        assertEquals("def run(request){return [2,3]}", map.get("script"));
+        assertNotNull(map.get("script"), "已保存的范围脚本应写出 key");
+        assertFalse("def run(request){return [2,3]}".equals(map.get("script")), "持久化视图只写 key");
 
         OperatorLoadStrategy restored = OperatorLoadStrategy.fromMap(map);
         assertNotNull(restored);
         assertEquals(OperatorSelectType.INITIATOR_SELECT, restored.getSelectType());
+        assertEquals("def run(request){return [2,3]}", restored.getOperatorLoadScript().getScript().content());
 
         // 未配置范围脚本时，不写出 script
         OperatorLoadStrategy noRange = OperatorLoadStrategy.approverSelectStrategy();

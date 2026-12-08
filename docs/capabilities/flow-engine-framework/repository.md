@@ -18,6 +18,7 @@ symbols:
   - DelayTaskRepository
   - UrgeIntervalRepository
   - NodeViewJavaScriptRepository
+  - SubProcessRepository
   - FlowReissueRepository
   - IRepositoryHolder
 content_hash: 057987ed8ab209759993dfc2792699ccdcd110a1c291ffd49fea7af09e1af895
@@ -27,7 +28,7 @@ content_hash: 057987ed8ab209759993dfc2792699ccdcd110a1c291ffd49fea7af09e1af895
 
 提供流程引擎的持久化抽象层，解决以下问题：
 
-- **持久化解耦**：框架层只定义 Repository 接口，不依赖具体的 ORM 实现，由 `flow-engine-starter-infra` 提供 JPA 实现
+- **持久化解耦**：框架层只定义 Repository 接口，不依赖具体的 ORM 实现，由 `flow-engine-starter-infra-db` 提供 JPA 实现
 - **仓储持有**：`IRepositoryHolder` 作为所有 Repository 的统一持有者，通过依赖注入一次性获取所有仓储
 - **多数据源支持**：不同 Repository 可对接不同的数据源实现
 
@@ -49,7 +50,7 @@ content_hash: 057987ed8ab209759993dfc2792699ccdcd110a1c291ffd49fea7af09e1af895
 | `UrgeIntervalRepository` | 催办间隔配置的 CRUD |
 | `NodeViewJavaScriptRepository` | 节点视图 JS 脚本的 CRUD |
 | `SubProcessRepository` | 子流程执行记录的 CRUD（子流程聚合持久化依赖） |
-| `FlowReissueRepository` | 二次发起来源记录与关系查询（issue #272） |
+| `FlowReissueRepository` | 二次发起来源记录与关系查询 |
 
 ### IRepositoryHolder
 
@@ -70,7 +71,7 @@ public interface IRepositoryHolder {
 ### 扩展新 Repository
 
 1. 在 `flow-engine-framework` 中定义 Repository 接口
-2. 在 `flow-engine-starter-infra` 中提供 JPA 实现
+2. 在 `flow-engine-starter-infra-db` 中提供 JPA 实现
 3. 在 `IRepositoryHolder` 中添加对应的 getter 方法
 4. 在 `RepositoryHolderContext` 中注册实现
 

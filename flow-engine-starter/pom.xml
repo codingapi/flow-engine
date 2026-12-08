@@ -23,9 +23,15 @@
             <artifactId>flow-engine-framework</artifactId>
         </dependency>
 
+        <!-- 脚本执行/存储实现（Gateway 下沉，见 issue #326） -->
         <dependency>
             <groupId>com.codingapi.flow</groupId>
-            <artifactId>flow-engine-starter-infra</artifactId>
+            <artifactId>flow-engine-starter-infra-script</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.codingapi.flow</groupId>
+            <artifactId>flow-engine-starter-infra-db</artifactId>
         </dependency>
 
         <dependency>

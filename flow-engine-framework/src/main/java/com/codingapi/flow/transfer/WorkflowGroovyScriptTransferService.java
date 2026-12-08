@@ -1,23 +1,10 @@
 package com.codingapi.flow.transfer;
 
 import com.codingapi.flow.exception.WorkflowTransferException;
-import com.codingapi.flow.script.action.ActionCustomScript;
-import com.codingapi.flow.script.action.ActionDisplayScript;
-import com.codingapi.flow.script.action.ActionRejectScript;
-import com.codingapi.flow.script.factory.FlowGroovyScriptFactory;
-import com.codingapi.flow.script.node.ConditionScript;
-import com.codingapi.flow.script.node.ErrorTriggerScript;
-import com.codingapi.flow.script.node.NodeTitleScript;
-import com.codingapi.flow.script.node.OperatorLoadScript;
-import com.codingapi.flow.script.node.OperatorMatchScript;
-import com.codingapi.flow.script.node.RouterNodeScript;
-import com.codingapi.flow.script.node.SubProcessResultScript;
-import com.codingapi.flow.script.node.SubProcessScript;
-import com.codingapi.flow.script.node.TriggerScript;
-import com.codingapi.springboot.framework.reflect.ObjectAnnotationFieldUtils;
-import com.codingapi.springboot.framework.reflect.pojo.AnnotationTargetFieldResult;
-import com.codingapi.springboot.script.GroovyScript;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptRefScanner;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,12 +15,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 与Schema版本无关的Groovy脚本收集、重建和引用替换能力。
+ * 与 Schema 版本无关的脚本收集、重建与引用替换能力。
+ * <p>
+ * 导入导出文件保持 V1 格式：节点/动作里是脚本 key，脚本正文放在顶层 {@code groovyScripts}。
+ * 这样外部集成与历史文件不需要改；REF 只存在于业务对象与脚本表。
  */
 public class WorkflowGroovyScriptTransferService {
 
     /**
-     * 收集目标对象引用的全部Groovy脚本正文。
+     * 收集目标对象引用的全部脚本正文。
+     *
+     * @param targets 目标对象（Workflow / WorkflowVersion 等）
+     * @return key → content
      */
     public Map<String, String> exportScripts(Collection<?> targets) {
         Map<String, String> scripts = new LinkedHashMap<>();
@@ -41,225 +34,135 @@ public class WorkflowGroovyScriptTransferService {
             if (target == null) {
                 continue;
             }
-            AnnotationTargetFieldResult<String> fields = findFields(target);
-            fields.fetch(field -> {
-                String key = field.getValue();
-                if (scripts.containsKey(key)) {
-                    return;
+            for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(target)) {
+                FlowScriptRef ref = slot.ref();
+                if (ref == null || ref.key() == null || ref.key().isBlank()) {
+                    continue;
                 }
-                GroovyScript groovyScript = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-                if (groovyScript == null || groovyScript.getScript() == null) {
-                    throw WorkflowTransferException.scriptNotFound(key);
+                String content = contentOf(ref, slot.describe());
+                String previous = scripts.putIfAbsent(ref.key(), content);
+                if (previous != null && !previous.equals(content)) {
+                    throw WorkflowTransferException.invalidSchema(
+                            String.format("Script key %s has different contents in the exported versions", ref.key()));
                 }
-                scripts.put(key, groovyScript.getScript());
-            });
+            }
         }
         return scripts;
     }
 
     /**
-     * 将字段中直接保存的脚本正文归一化为脚本key。
+     * 按脚本引用重建脚本，并把所有旧 key 替换为新 key。
      * <p>
-     * 旧版设计器可能把脚本正文直接写入动作/节点的脚本字段，而引擎的保存、运行时与导入导出
-     * 都以脚本key为准。保存流程前先做一次归一化：把正文按字段所属脚本类型注册为临时脚本
-     * 并回填脚本key，随后由 {@code WorkflowGroovyScriptUtils.resetScripts} 统一生成持久化脚本。
+     * 同一个旧 key 在多个槽位复用时只分配一个新 key，保证复用关系不变；
+     * 新脚本写入失败时回滚本次已创建的全部脚本文档。
      *
-     * @param target 目标对象
-     */
-    public void normalizeInlineScripts(Object target) {
-        if (target == null) {
-            return;
-        }
-        AnnotationTargetFieldResult<String> fields = findFields(target);
-        Map<String, String> keyMapping = new LinkedHashMap<>();
-        fields.fetch(field -> {
-            String value = field.getValue();
-            if (keyMapping.containsKey(value) || !looksLikeInlineScript(value)) {
-                return;
-            }
-            GroovyScript groovyScript = ScriptType.from(field.getTarget()).create(value);
-            keyMapping.put(value, groovyScript.getKey());
-        });
-        if (!keyMapping.isEmpty()) {
-            fields.update(value -> keyMapping.getOrDefault(value, value));
-        }
-    }
-
-    /**
-     * 按脚本引用所属类型重建脚本，并将所有旧key替换为新key。
-     *
-     * @return 旧key到新key的映射
+     * @param targets        目标对象（Workflow / WorkflowVersion 等）
+     * @param scriptContents 导入文件里的 key → content
+     * @return 旧 key → 新 key
      */
     public Map<String, String> rebuildScripts(Collection<?> targets, Map<String, String> scriptContents) {
-        Map<String, ScriptType> scriptTypes = new LinkedHashMap<>();
-        List<AnnotationTargetFieldResult<String>> targetFields = new ArrayList<>();
+        Map<String, String> contents = scriptContents == null ? Map.of() : scriptContents;
+        Map<String, String> scriptTypes = new LinkedHashMap<>();
+        List<FlowScriptRefScanner.Slot> slots = new ArrayList<>();
         for (Object target : targets) {
             if (target == null) {
                 continue;
             }
-            AnnotationTargetFieldResult<String> fields = findFields(target);
-            targetFields.add(fields);
-            fields.fetch(field -> {
-                String key = field.getValue();
-                ScriptType currentType = ScriptType.from(field.getTarget());
-                ScriptType previousType = scriptTypes.putIfAbsent(key, currentType);
-                if (previousType != null && previousType != currentType) {
+            for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(target)) {
+                FlowScriptRef ref = slot.ref();
+                if (ref == null) {
+                    continue;
+                }
+                slots.add(slot);
+                if (ref.key() == null || ref.key().isBlank()) {
+                    continue;
+                }
+                String currentType = slot.metaType();
+                String previousType = scriptTypes.putIfAbsent(ref.key(), currentType);
+                if (previousType != null && currentType != null && !previousType.equals(currentType)) {
                     throw WorkflowTransferException.invalidSchema(
                             String.format("Script key %s is referenced by both %s and %s",
-                                    key, previousType, currentType));
+                                    ref.key(), previousType, currentType));
                 }
-            });
+            }
         }
 
-        Set<String> unreferencedScriptKeys = new LinkedHashSet<>(scriptContents.keySet());
-        unreferencedScriptKeys.removeAll(scriptTypes.keySet());
-        if (!unreferencedScriptKeys.isEmpty()) {
+        Set<String> referencedKeys = new LinkedHashSet<>(scriptTypes.keySet());
+        Set<String> unreferencedKeys = new LinkedHashSet<>(contents.keySet());
+        unreferencedKeys.removeAll(referencedKeys);
+        if (!unreferencedKeys.isEmpty()) {
             throw WorkflowTransferException.invalidSchema(
-                    String.format("groovyScripts contains unreferenced keys: %s", unreferencedScriptKeys));
+                    String.format("groovyScripts contains unreferenced keys: %s", unreferencedKeys));
         }
 
-        Map<String, GroovyScript> rebuiltScripts = new LinkedHashMap<>();
+        Map<String, FlowScriptRef> rebuilt = new LinkedHashMap<>();
         Map<String, String> keyMapping = new LinkedHashMap<>();
+        List<String> createdKeys = new ArrayList<>();
         try {
-            for (Map.Entry<String, ScriptType> entry : scriptTypes.entrySet()) {
-                String oldKey = entry.getKey();
-                String content = resolveScriptContent(oldKey, scriptContents);
-                GroovyScript rebuiltScript = entry.getValue().create(content);
-                rebuiltScripts.put(oldKey, rebuiltScript);
-                keyMapping.put(oldKey, rebuiltScript.getKey());
+            for (FlowScriptRefScanner.Slot slot : slots) {
+                FlowScriptRef ref = slot.ref();
+                String oldKey = ref.key();
+                String content = resolveContent(oldKey, ref, contents);
+                if (content == null || content.isBlank()) {
+                    continue;
+                }
+                String identity = oldKey == null || oldKey.isBlank()
+                        ? "slot:" + slot.describe()
+                        : "key:" + oldKey;
+                FlowScriptRef rebuiltRef = rebuilt.get(identity);
+                if (rebuiltRef == null) {
+                    String metaType = slot.metaType();
+                    rebuiltRef = FlowScriptGatewayContext.getInstance().repository()
+                            .save(metaType, FlowScriptRef.of(content));
+                    createdKeys.add(rebuiltRef.key());
+                    rebuilt.put(identity, rebuiltRef);
+                    if (oldKey != null && !oldKey.isBlank()) {
+                        keyMapping.put(oldKey, rebuiltRef.key());
+                    }
+                }
+                slot.write(FlowScriptRef.of(rebuiltRef.key(), rebuiltRef.content()));
             }
-
-            for (AnnotationTargetFieldResult<String> fields : targetFields) {
-                fields.update(oldKey -> keyMapping.getOrDefault(oldKey, oldKey));
-            }
-            rebuiltScripts.values().forEach(GroovyScript::save);
             return keyMapping;
         } catch (RuntimeException exception) {
-            rebuiltScripts.values().forEach(GroovyScript::remove);
+            for (String key : createdKeys) {
+                try {
+                    FlowScriptGatewayContext.getInstance().repository().deleteByKeys(List.of(key));
+                } catch (RuntimeException ignore) {
+                    // 回滚失败不掩盖原始异常
+                }
+            }
             throw exception;
         }
     }
 
-    private String resolveScriptContent(String key, Map<String, String> scriptContents) {
-        String content = scriptContents.get(key);
-        if (content != null) {
-            return content;
+    private String resolveContent(String key, FlowScriptRef ref, Map<String, String> contents) {
+        if (key != null && !key.isBlank()) {
+            String content = contents.get(key);
+            if (content != null && !content.isBlank()) {
+                return content;
+            }
         }
-
-        // 兼容历史文件：旧文件可能将脚本正文直接放在脚本字段中。
-        if (looksLikeInlineScript(key)) {
+        if (ref.content() != null && !ref.content().isBlank()) {
+            return ref.content();
+        }
+        if (FlowScriptJsonContext.getInstance().looksLikeInlineScript(key)) {
             return key;
         }
-
-        // 兼容同环境导入的旧key-only文件；跨环境缺少正文时必须明确失败。
-        GroovyScript existing = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-        if (existing != null && existing.getScript() != null) {
-            return existing.getScript();
+        if (key != null && !key.isBlank()) {
+            // 兼容同环境导入的旧 key-only 文件；跨环境缺正文时明确失败。
+            FlowScriptRef existing = FlowScriptGatewayContext.getInstance().repository().load(key);
+            if (existing != null && existing.content() != null && !existing.content().isBlank()) {
+                return existing.content();
+            }
+            throw WorkflowTransferException.scriptNotFound(key);
         }
-        throw WorkflowTransferException.scriptNotFound(key);
+        return null;
     }
 
-    private boolean looksLikeInlineScript(String value) {
-        return value != null && (value.contains("def run") || value.contains("\n") || value.contains("\r"));
-    }
-
-    private AnnotationTargetFieldResult<String> findFields(Object target) {
-        return ObjectAnnotationFieldUtils.findFieldAnnotationValue(
-                target,
-                com.codingapi.springboot.script.annotation.GroovyScript.class,
-                String.class);
-    }
-
-    private enum ScriptType {
-        ROUTER {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createRouterScript(content);
-            }
-        },
-        NODE_TITLE {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createNodeTitleScript(content);
-            }
-        },
-        CONDITION {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createConditionScript(content);
-            }
-        },
-        TRIGGER {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createTriggerScript(content);
-            }
-        },
-        SUB_PROCESS {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createSubProcessScript(content);
-            }
-        },
-        SUB_PROCESS_RESULT {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createSubProcessResultScript(content);
-            }
-        },
-        OPERATOR_LOAD {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createOperatorLoadScript(content);
-            }
-        },
-        OPERATOR_MATCH {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createOperatorMatchScript(content);
-            }
-        },
-        ERROR_TRIGGER {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createErrorTriggerScript(content);
-            }
-        },
-        ACTION_DISPLAY {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createActionDisplayScript(content);
-            }
-        },
-        ACTION_CUSTOM {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createActionCustomScript(content);
-            }
-        },
-        ACTION_REJECT {
-            @Override
-            GroovyScript create(String content) {
-                return FlowGroovyScriptFactory.createActionRejectScript(content);
-            }
-        };
-
-        abstract GroovyScript create(String content);
-
-        static ScriptType from(Object target) {
-            if (target instanceof RouterNodeScript) return ROUTER;
-            if (target instanceof NodeTitleScript) return NODE_TITLE;
-            if (target instanceof ConditionScript) return CONDITION;
-            if (target instanceof TriggerScript) return TRIGGER;
-            if (target instanceof SubProcessScript) return SUB_PROCESS;
-            if (target instanceof SubProcessResultScript) return SUB_PROCESS_RESULT;
-            if (target instanceof OperatorLoadScript) return OPERATOR_LOAD;
-            if (target instanceof OperatorMatchScript) return OPERATOR_MATCH;
-            if (target instanceof ErrorTriggerScript) return ERROR_TRIGGER;
-            if (target instanceof ActionDisplayScript) return ACTION_DISPLAY;
-            if (target instanceof ActionCustomScript) return ACTION_CUSTOM;
-            if (target instanceof ActionRejectScript) return ACTION_REJECT;
-            throw WorkflowTransferException.scriptTypeUnsupported(target.getClass().getName());
+    private String contentOf(FlowScriptRef ref, String owner) {
+        if (ref.content() != null && !ref.content().isBlank()) {
+            return ref.content();
         }
+        return FlowScriptJsonContext.getInstance().resolveContent(ref.key(), owner);
     }
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.codingapi.flow</groupId>
+        <artifactId>flow-engine-starter-infra</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>flow-engine-starter-infra-script</artifactId>
+    <name>flow-engine-starter-infra-script</name>
+    <description>脚本执行与存储 Gateway 实现（springboot-script / t_script_key）</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.codingapi.flow</groupId>
+            <artifactId>flow-engine-framework</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.codingapi.script</groupId>
+            <artifactId>springboot-script-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

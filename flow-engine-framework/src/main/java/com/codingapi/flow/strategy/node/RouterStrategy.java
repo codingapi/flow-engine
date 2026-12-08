@@ -1,5 +1,9 @@
 package com.codingapi.flow.strategy.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.script.node.RouterNodeScript;
 import com.codingapi.flow.session.FlowSession;
@@ -39,14 +43,16 @@ public class RouterStrategy extends BaseStrategy {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", routerNodeScript.getScript());
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                routerNodeScript.getScript(), "RouterStrategy#script"));
         return map;
     }
 
     public static RouterStrategy fromMap(Map<String, Object> map) {
         RouterStrategy delayStrategy = IMapConvertor.fromMap(map, RouterStrategy.class);
         if (delayStrategy == null) return null;
-        delayStrategy.routerNodeScript = new RouterNodeScript((String) map.get("script"));
+        delayStrategy.routerNodeScript = new RouterNodeScript(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.ROUTER, map.get("script"), "RouterStrategy#script"));
         return delayStrategy;
     }
 }

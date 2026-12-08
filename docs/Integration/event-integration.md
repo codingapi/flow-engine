@@ -41,10 +41,10 @@ public interface IAsyncEvent extends IEvent {}        // 异步事件标记 ← 
 | `FlowRecordUrgeEvent` | 催办（每条待办） | `FlowRecord, IFlowOperator urgeOperator, boolean mock` | `getFlowRecord()` / `getUrgeOperator()` / `isMock()` |
 | `FlowRecordDeleteEvent` | 删除未流转实例（开始节点） | `FlowRecord, boolean mock` | `getFlowRecord()` / `isMock()` |
 | `FlowRecordReduceAuditEvent` | 减签（每条被撤下的记录） | `FlowRecord, long reduceOperatorId, boolean mock` | `getFlowRecord()` / `getReduceOperatorId()` / `isMock()` |
-| `FlowSubProcessResetEvent` | 子流程数据重置（issue #219） | `SubProcessRecord oldRecord, SubProcessRecord newRecord, long resetRecordId, IFlowOperator resetOperator, boolean mock` | `getOldRecord()` / `getNewRecord()` / `getResetRecordId()` / `getResetOperator()` / `isMock()` |
-| `FlowRecordReissueEvent` | 已完成流程二次发起（issue #272） | `FlowRecord sourceRecord, FlowRecord newRecord, IFlowOperator operator, boolean mock` | `getSourceRecord()` / `getNewRecord()` / `getOperator()` / `isMock()` |
-| `FlowRecordSaveEvent` | 流程记录保存（每条实际落库记录，issue #280） | `FlowRecord, boolean mock` | `getFlowRecord()` / `isMock()` |
-| `FlowRecordForceSyncEvent` | 运行中实例强制同步最新流程设计（issue #281） | `FlowRecord flowRecord, long oldWorkRuntimeId, long newWorkRuntimeId, boolean mock` | `getFlowRecord()` / `getOldWorkRuntimeId()` / `getNewWorkRuntimeId()` / `isMock()` |
+| `FlowSubProcessResetEvent` | 子流程数据重置 | `SubProcessRecord oldRecord, SubProcessRecord newRecord, long resetRecordId, IFlowOperator resetOperator, boolean mock` | `getOldRecord()` / `getNewRecord()` / `getResetRecordId()` / `getResetOperator()` / `isMock()` |
+| `FlowRecordReissueEvent` | 已完成流程二次发起 | `FlowRecord sourceRecord, FlowRecord newRecord, IFlowOperator operator, boolean mock` | `getSourceRecord()` / `getNewRecord()` / `getOperator()` / `isMock()` |
+| `FlowRecordSaveEvent` | 流程记录保存（每条实际落库记录） | `FlowRecord, boolean mock` | `getFlowRecord()` / `isMock()` |
+| `FlowRecordForceSyncEvent` | 运行中实例强制同步最新流程设计 | `FlowRecord flowRecord, long oldWorkRuntimeId, long newWorkRuntimeId, boolean mock` | `getFlowRecord()` / `getOldWorkRuntimeId()` / `getNewWorkRuntimeId()` / `isMock()` |
 
 **子流程重置事件订阅须知**：
 
@@ -72,7 +72,7 @@ public class FlowRecordUrgeEvent implements IFlowEvent {
 `FlowRecord`（`flow-engine-framework/.../record/FlowRecord.java`）提供：
 
 - 基本信息：`getId()`、`getProcessId()`、`getWorkTitle()`、`getWorkCode()`、`getNodeId()`、`getNodeType()`、`getNodeName()`、`getTitle()`、`getFormData()`（`Map<String,Object>`）
-- 操作人：`getCurrentOperatorId/Name/Identity()`、`getSubmitOperatorId/Name/Identity()`、`getCreateOperatorId/Name/Identity()`、`getForwardOperatorId/Name/Identity()`、`getHandleOperatorId/Name/Identity()`（办理人，issue #306）
+- 操作人：`getCurrentOperatorId/Name/Identity()`、`getSubmitOperatorId/Name/Identity()`、`getCreateOperatorId/Name/Identity()`、`getForwardOperatorId/Name/Identity()`、`getHandleOperatorId/Name/Identity()`（办理人）
 - 状态：`isTodo()`、`isDone()`、`isFinish()`、`isAutoDone()`、`isShow()`、`isNotEndNode()`、`isPendingApproval()`（待审批，含顺序审批未激活的隐藏记录）
 - 抄送标记：`isNotify()`
 - 动作：`getActionId()`、`getActionType()`、`getActionName()`、`getAdvice()`
@@ -81,7 +81,7 @@ public class FlowRecordUrgeEvent implements IFlowEvent {
 
 ## 2. 推送：`FlowEventPublisher`（引擎内统一入口）
 
-引擎内部**不再直接调用** `EventPusher`，统一走 `com.codingapi.flow.event.FlowEventPublisher`：
+引擎内部统一走 `com.codingapi.flow.event.FlowEventPublisher`，不直接调用 `EventPusher`：
 
 ```java
 FlowEventPublisher.push(new FlowRecordStartEvent(flowRecord, session.isMock()));
@@ -92,7 +92,7 @@ FlowEventPublisher.push(new FlowRecordStartEvent(flowRecord, session.isMock()));
 | 场景 | 行为 |
 |---|---|
 | 引入 `flow-engine-starter`（默认） | 由 `SpringFlowEventPublisher` 投递：**事务提交后**才投递、按 `IFlowEvent.eventKey()`（默认流程id）分区**串行**，见 4.5 |
-| 仅使用 framework / 单元测试 | **回退**为 `EventPusher.push`，与旧版本行为一致 |
+| 仅使用 framework / 单元测试 | **回退**为 `EventPusher.push`（事件框架直接分发） |
 | 配置 `codingapi.flow.event.ordered=false` | 不注册实现，回退为 `EventPusher.push` |
 
 底层 `EventPusher`（回退路径）语义：
@@ -139,7 +139,7 @@ public class EventPusher {
 
 > 事件在业务数据保存之后推送，且引入 starter 时会在**事务提交后**才投递给订阅方（见 4.5），保证订阅方回查到的记录已持久化。
 
-### 保存事件订阅须知（issue #280）
+### 保存事件订阅须知
 
 `FlowRecordSaveEvent` 覆盖全部保存路径（`IRepositoryHolder.saveRecords` / `saveRecord` → `FlowRecordService` → `FlowRecordSaveService.saveAll()`），订阅方需注意：
 
@@ -224,7 +224,7 @@ public class MyFlowRecordUrgeEventHandler implements IHandler<FlowRecordUrgeEven
               → handler 异常仅记录日志，不阻塞同分区后续事件
 ```
 
-回退路径（未注册发布器）：`EventPusher.push → DomainEventContext.push → ...` 与旧版本一致。
+回退路径（未注册发布器）：`EventPusher.push → DomainEventContext.push → ...`，由事件框架直接分发。
 
 ### 4.1 循环事件检测
 
@@ -247,16 +247,16 @@ public class MyFlowRecordUrgeEventHandler implements IHandler<FlowRecordUrgeEven
 
 ### 4.5 顺序与事务可见性保障（`SpringFlowEventPublisher`）
 
-为解决「订阅方在事务提交前消费、同流程事件乱序」的问题（issue #274），starter 默认装配 `SpringFlowEventPublisher`：
+starter 默认装配 `SpringFlowEventPublisher`，保证订阅方在事务提交后消费、同流程事件按顺序执行：
 
 - **提交后投递**：有活动事务时通过 `TransactionSynchronization#afterCommit` 投递，订阅方回查数据库一定能读到流程记录/待办/关系数据；事务回滚不投递。
 - **按流程串行**：`IFlowEvent.eventKey()` 默认取 `processId`（子流程重置事件取主流程id），散列到固定的单线程分区（默认 4 个分区），同一流程严格按产生顺序执行，不同流程并行。
 - **同步执行**：投递时使用 `DomainEvent(sync=true)`，handler 在分区线程内执行完毕，避免再次落入 20 线程池导致乱序。
-- **异常隔离**：单个 handler 异常只记录日志，不阻塞同分区后续事件；**注意**：异常不会再回传给业务线程（旧版本异步路径同样不会）。
+- **异常隔离**：单个 handler 异常只记录日志，不阻塞同分区后续事件；**注意**：异常不会再回传给业务线程。
 - **线程模型**：`flow-event-dispatch-{分区}-{序号}` 守护线程；应用关闭时 `destroy()` 注销发布器并停止分区线程。
 - **配置**：`codingapi.flow.event.ordered=false` 可整体关闭（回退为直接 `EventPusher.push`）。
 
-**尚未覆盖（见 issue #274 阶段二）**：事件未持久化，进程崩溃或停机瞬间尚未投递的事件会丢失；重试目前仅有单次执行 + 日志。后续将引入 `t_flow_event_outbox`（与业务同事务落库 + 定时补偿重试 + 死信），实现「至少一次」，届时订阅方需按 `processId + eventType + recordId` 做幂等。
+**投递保证**：事件不持久化，进程崩溃或停机瞬间尚未投递的事件会丢失；重试为单次执行 + 日志。订阅方需按 `processId + eventType + recordId` 做幂等。
 
 ## 5. 通知/消息扩展点
 

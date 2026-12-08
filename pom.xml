@@ -20,9 +20,9 @@
 
     <properties>
         <!-- 统一版本号（CI-Friendly Versions）：发版时必须用 -Drevision=x.y.z 指定正式版本 -->
-        <!-- 默认值 0.3.0-SNAPSHOT 仅用于本地开发构建；若发版时忘传 -Drevision，中央仓库会因 SNAPSHOT 直接拒绝发布 -->
-        <!-- issue #288 为行为变更（身份标识参与记录与判定），按中版本升级：0.2.x → 0.3.0 -->
-        <revision>0.3.0-SNAPSHOT</revision>
+        <!-- 默认值 0.4.0-SNAPSHOT 仅用于本地开发构建；若发版时忘传 -Drevision，中央仓库会因 SNAPSHOT 直接拒绝发布 -->
+        <!-- 0.4.0：脚本 REF + infra 拆分 + Gateway 下沉；开发期使用 SNAPSHOT -->
+        <revision>0.4.0-SNAPSHOT</revision>
 
         <!-- maven properties-->
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm:ss</maven.build.timestamp.format>
@@ -38,6 +38,8 @@
         <commons-lang3.version>3.20.0</commons-lang3.version>
         <commons-crypto.version>1.2.0</commons-crypto.version>
         <codingapi.framework.version>17.3.4</codingapi.framework.version>
+        <!-- 新一代脚本框架：REF 字段 + 对象图批量存储（0.0.1，中央仓库审核中；CI 固定上游提交安装） -->
+        <codingapi.script.version>0.0.1</codingapi.script.version>
 	</properties>
 
 	<dependencies>
@@ -83,6 +85,18 @@
             <dependency>
                 <groupId>com.codingapi.flow</groupId>
                 <artifactId>flow-engine-starter-infra</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.flow</groupId>
+                <artifactId>flow-engine-starter-infra-db</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.flow</groupId>
+                <artifactId>flow-engine-starter-infra-script</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
@@ -135,9 +149,21 @@
             </dependency>
 
             <dependency>
-                <groupId>com.codingapi.springboot</groupId>
-                <artifactId>springboot-starter-script</artifactId>
-                <version>${codingapi.framework.version}</version>
+                <groupId>com.codingapi.script</groupId>
+                <artifactId>springboot-script-annotation</artifactId>
+                <version>${codingapi.script.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.script</groupId>
+                <artifactId>springboot-script-framework</artifactId>
+                <version>${codingapi.script.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.script</groupId>
+                <artifactId>springboot-script-starter</artifactId>
+                <version>${codingapi.script.version}</version>
             </dependency>
 
             <dependency>
@@ -275,8 +301,7 @@
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-example</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
         </profile>
         <!-- mvn clean test -P travis-->
@@ -287,8 +312,7 @@
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
 
             <build>
@@ -339,8 +363,7 @@
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
 
 

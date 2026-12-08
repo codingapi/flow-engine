@@ -4,6 +4,7 @@ package com.codingapi.flow.script.registry;
  * 脚本注册接口
  * <p>
  * 定义获取各类默认脚本的方法，实现此接口可以自定义默认脚本行为。
+ * <b>返回值是脚本正文，不是脚本 key</b>：REF 模式下新脚本在保存流程定义时才落库生成 key。
  * 通过 {@link ScriptRegistryContext} 单例使用。
  */
 public interface IScriptRegistry {

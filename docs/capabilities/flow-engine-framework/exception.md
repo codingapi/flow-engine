@@ -44,9 +44,9 @@ FlowException（抽象基类，继承 LocaleMessageException）
 | 异常类 | 典型工厂方法 |
 |--------|-------------|
 | `FlowExecutionException` | `scriptExecutionError()`, `routerNodeNotFound()`, `createRecordSizeError()`, `operatorNotInScope()`, `addAuditOperatorAlreadyInTodo()`, `reduceAuditSingleApprover()` |
-| `FlowValidationException` | 参数验证相关错误 |
+| `FlowValidationException` | `nodeIdRequired()`, `nodeIdDuplicated(id)`, 参数验证相关错误 |
 | `FlowStateException` | `repositoryNotRegistered()`, `recordAlreadyDone()`, `operatorNotMatch()`, `edgeConfigError()`, `recordLimitUrgeError()` |
-| `FlowNotFoundException` | `workflow()`, `record()`, `node()`, `operator()`, `action()` |
+| `FlowNotFoundException` | `workflow()`, `record()`, `node()`, `operator()`, `action()`, `mockInstance()` |
 | `FlowPermissionException` | `accessDenied()` |
 | `WorkflowTransferException` | `invalidSchema()`, `unsupportedSchema()`, `scriptNotFound()`, `scriptTypeUnsupported()`, `replaceTargetNotFound()` |
 
@@ -78,10 +78,11 @@ throw FlowStateException.recordAlreadyDone();
 throw FlowPermissionException.accessDenied("approve");
 // → FlowPermissionException("permission.access.denied", "Access denied to operation: approve")
 
-// 全局异常处理（在 Controller/GlobalExceptionHandler 中）
+// starter 默认由 FlowExceptionHandlerResolver 统一转换为 { success, errCode, errMessage }；
+// 它沿 cause 链查找 FlowException，异常被事务/仓储包装后仍透传原始错误码。
 @ExceptionHandler(FlowException.class)
 public ResponseEntity<ErrorResponse> handleFlowException(FlowException ex) {
     return ResponseEntity.badRequest()
-        .body(new ErrorResponse(ex.getErrorCode(), ex.getMessage()));
+        .body(new ErrorResponse(ex.getErrCode(), ex.getErrMessage()));
 }
 ```

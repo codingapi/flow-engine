@@ -43,6 +43,11 @@ public class WorkflowVersionRepositoryImpl implements WorkflowVersionRepository{
                 .toList();
     }
 
+    @Override
+    public List<WorkflowVersion> findAll() {
+        return new ArrayList<>(cache.values());
+    }
+
 
     @Override
     public void saveAll(List<WorkflowVersion> versionList) {

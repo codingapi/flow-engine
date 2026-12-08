@@ -90,7 +90,7 @@
 
 <p>本手册面向后端与前端开发者，完整介绍如何将 Flow Engine（后端）与 flow-frontend（前端框架）集成到一个企业项目中。涵盖后端 Spring Boot 集成、前端 packages 集成能力、插件扩展机制，以及基于官方示例（后端 <code>flow-engine-example</code>、前端 <code>app-pc</code> / <code>app-mobile</code>）的集成分析。</p>
 
-<div class="tip"><strong>适用版本</strong>：后端 <code>0.3.0-SNAPSHOT</code>（Java 17 / Spring Boot 3.5.9）；前端 <code>0.1.9</code>（React 18 / TypeScript 5 / pnpm 10 monorepo）。</div>
+<div class="tip"><strong>适用版本</strong>：后端 <code>0.4.0-SNAPSHOT</code>（Java 17 / Spring Boot 3.5.9）；前端 <code>0.4.0</code>（React 18 / TypeScript 5 / pnpm 10 monorepo）。</div>
 
 <div class="toc">
   <h3>目录</h3>
@@ -150,7 +150,7 @@
   <text x="145" y="162" text-anchor="middle" font-size="11" fill="#475569">RepositoryHolder</text>
 
   <rect x="250" y="84" width="170" height="96" rx="8" fill="#fff" stroke="#60a5fa"/>
-  <text x="335" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1e40af">starter-infra</text>
+  <text x="335" y="106" text-anchor="middle" font-size="13" font-weight="600" fill="#1e40af">infra-db / script</text>
   <text x="335" y="128" text-anchor="middle" font-size="11" fill="#475569">JPA 实体/仓储</text>
   <text x="335" y="146" text-anchor="middle" font-size="11" fill="#475569">达梦方言</text>
 
@@ -218,25 +218,26 @@
 <h2 id="be-deps">2. 后端：引入依赖</h2>
 
 <h3>2.1 一站式引入（推荐）</h3>
-<p>业务项目通常只需引入 <code>flow-engine-starter</code>，它会传递依赖 framework、infra、api、query 四个子模块：</p>
+<p>业务项目通常只需引入 <code>flow-engine-starter</code>，它会传递依赖 framework、infra-db、infra-script、api、query 五个子模块：</p>
 <pre><code>&lt;dependency&gt;
     &lt;groupId&gt;com.codingapi.flow&lt;/groupId&gt;
     &lt;artifactId&gt;flow-engine-starter&lt;/artifactId&gt;
-    &lt;version&gt;0.3.0-SNAPSHOT&lt;/version&gt;
+    &lt;version&gt;0.4.0-SNAPSHOT&lt;/version&gt;
 &lt;/dependency&gt;</code></pre>
 
 <p>starter 通过 Spring Boot 自动装配机制注册以下 <code>AutoConfiguration</code>：</p>
 <table>
   <tr><th>自动配置类</th><th>来源模块</th><th>职责</th></tr>
   <tr><td><code>com.codingapi.flow.AutoConfiguration</code></td><td>flow-engine-starter</td><td>注册 FlowService / WorkflowService / FlowRecordService / RepositoryHolderContext / 网关上下文 / 脚本上下文 / 延迟任务 Runner</td></tr>
-  <tr><td><code>com.codingapi.flow.infra.AutoConfiguration</code></td><td>flow-engine-starter-infra</td><td>注册 11 个 JPA 仓储实现，并通过 <code>FlowJpaPackageRegistrar</code> 注册 JPA 扫描包 <code>com.codingapi.flow.infra</code></td></tr>
+  <tr><td><code>com.codingapi.flow.infra.AutoConfiguration</code></td><td>flow-engine-starter-infra-db</td><td>注册 12 个 JPA 仓储实现，并通过 <code>FlowJpaPackageRegistrar</code> 注册 JPA 扫描包 <code>com.codingapi.flow.infra</code></td></tr>
+  <tr><td><code>com.codingapi.flow.infra.script.FlowScriptInfraAutoConfiguration</code></td><td>flow-engine-starter-infra-script</td><td>注册脚本执行/存储 Gateway、<code>FlowScriptTypes</code> 元数据与 18 字符 key 生成器（<code>t_script_key</code>）</td></tr>
   <tr><td><code>com.codingapi.flow.api.AutoConfiguration</code></td><td>flow-engine-starter-api</td><td>扫描 <code>com.codingapi.flow.api</code>，注册命令类 Controller（<code>/api/cmd/**</code>）</td></tr>
   <tr><td><code>com.codingapi.flow.query.AutoConfiguration</code></td><td>flow-engine-starter-query</td><td>扫描 <code>com.codingapi.flow.query</code>，注册查询类 Controller（<code>/api/query/**</code>）</td></tr>
 </table>
 
 <h3>2.2 按需引入</h3>
-<p>若只想使用部分能力（例如只接查询、不暴露命令 API），可分别引入对应子模块：<code>flow-engine-framework</code> / <code>flow-engine-starter-infra</code> / <code>flow-engine-starter-api</code> / <code>flow-engine-starter-query</code>。</p>
-<div class="note"><code>flow-engine-starter-infra</code> 依赖 <code>springboot-starter-data-fast</code>，会自动引入 Spring Data JPA。若项目已自行引入 JPA，注意依赖版本一致性。</div>
+<p>若只想使用部分能力（例如只接查询、不暴露命令 API），可分别引入对应子模块：<code>flow-engine-framework</code> / <code>flow-engine-starter-infra-db</code> / <code>flow-engine-starter-infra-script</code> / <code>flow-engine-starter-api</code> / <code>flow-engine-starter-query</code>。</p>
+<div class="note"><code>flow-engine-starter-infra-db</code> 依赖 <code>springboot-starter-data-fast</code>，会自动引入 Spring Data JPA。若项目已自行引入 JPA，注意依赖版本一致性。</div>
 
 <h2 id="be-config">3. 后端：配置与数据库适配</h2>
 
@@ -269,22 +270,23 @@ spring.jpa.properties.hibernate.dialect=com.codingapi.example.dialect.HydDmDiale
     String getName();
     boolean isFlowManager();                       // 是否流程管理员
     IFlowOperator forwardOperator(GroovyScriptRequest request); // 动态转交审批人
+    default String getIdentity() { return ""; } // 身份标识，空串 = 默认身份
 }</code></pre>
 
 <h3>4.2 FlowOperatorGateway（操作者防腐层）</h3>
-<p>这是引擎访问用户体系的唯一入口，需注册为 Spring Bean：<code>get(long id)</code> 与 <code>findByIds(List&lt;Long&gt; ids)</code>。此 Bean 由 starter 的 <code>GatewayContextRegister</code> 注入到 <code>GatewayContext</code> 单例，引擎在加载审批人/转办人/加签人时统一通过它查询。<strong>实现该 Bean 是后端集成成功的关键。</strong></p>
+<p>这是引擎访问用户体系的唯一入口，需注册为 Spring Bean：<code>get(OperatorKey key)</code> 与 <code>findByKeys(List&lt;OperatorKey&gt; keys)</code>；<code>get(long)</code> / <code>findByIds(List&lt;Long&gt;)</code> 是默认身份便捷重载。此 Bean 由 starter 的 <code>GatewayContextRegister</code> 注入到 <code>GatewayContext</code> 单例，引擎在加载审批人/转办人/加签人时统一通过它查询。<strong>实现该 Bean 是后端集成成功的关键。</strong></p>
 
 <h3>4.3 当前操作者上下文</h3>
 <p>命令类 Controller 通过 <code>UserContext.getInstance().current()</code> 获取当前登录用户作为操作者。集成方需在鉴权过滤器中把认证后的 <code>IFlowOperator</code> 写入 <code>UserContext</code>（示例：<code>flow-engine-example/.../security/MyAuthenticationTokenFilter.java</code>）。调试时可在请求参数中传 <code>operatorId=123</code> 直接指定。</p>
 
-<h3>4.4 可选：脚本持久化 NodeViewJavaScriptRepository</h3>
-<p>节点中的路由/条件/表单权限逻辑由 Groovy 脚本驱动。脚本可内联在流程定义 JSON 中，也可独立持久化为命名脚本。若需后者，实现 <code>NodeViewJavaScriptRepository</code>（<code>save/delete/get</code>）并注册为 Bean，starter 的 <code>NodeViewJavaScriptCacheContextRegister</code> 会自动加载。</p>
+<h3>4.4 必需：节点视图 JS 持久化 NodeViewJavaScriptRepository</h3>
+<p>节点的表单视图 JS（<code>view</code> / <code>code</code>）由 <code>NodeViewJavaScriptRepository</code>（<code>save/delete/get</code>）持久化，使用 starter 时需业务方实现并注册为 Bean，否则自动配置无法启动；starter 的 <code>NodeViewJavaScriptCacheContextRegister</code> 会自动加载。流程节点的路由/条件/权限等 Groovy 脚本使用独立的 REF 模型，正文由 <code>flow-engine-starter-infra-script</code> 统一存入 <code>t_script_key</code>，业务方无需自建脚本仓储。</p>
 
 <h2 id="be-extends">5. 后端：扩展点</h2>
 
 <table>
   <tr><th>扩展点</th><th>说明</th></tr>
-  <tr><td>事件订阅</td><td>实现 <code>IHandler&lt;E&gt;</code> 订阅 9 种事件：Start / Todo / Done / Finish / Urge / Revoke / Delete / ReduceAudit / SubProcessReset，自动被 Spring 扫描</td></tr>
+  <tr><td>事件订阅</td><td>实现 <code>IHandler&lt;E&gt;</code> 订阅 12 种事件：Start / Todo / Done / Finish / Urge / Revoke / Delete / ReduceAudit / SubProcessReset / Reissue / Save / ForceSync，自动被 Spring 扫描</td></tr>
   <tr><td>节点策略</td><td>15 种策略（OperatorLoad / RecordMerge / Revoke / Router / FormFieldPermission 等）由 <code>NodeStrategyManager</code> 持有（工厂固定注册，不支持新增策略类型；业务方通过策略配置 + Groovy 脚本表达差异）</td></tr>
   <tr><td>自定义动作</td><td>9 种内置动作（PASS/REJECT/RETURN/TRANSFER/DELEGATE/ADD_AUDIT/REDUCE_AUDIT/SAVE/CUSTOM）由 <code>FlowActionFactory</code> 固定注册（不支持新增动作类型）；业务方通过 CUSTOM 动作 + Groovy 脚本表达自定义行为</td></tr>
   <tr><td>自定义脚本注册</td><td><code>ScriptRegistryContext.getInstance().setRegistry(new CustomScriptRegistry())</code> 替换默认 Groovy 脚本</td></tr>
@@ -351,7 +353,7 @@ spring.jpa.properties.hibernate.dialect=com.codingapi.example.dialect.HydDmDiale
 <h3>外部依赖（非 workspace 包）</h3>
 <table>
   <tr><th>包</th><th>版本</th><th>作用</th></tr>
-  <tr><td><code>@coding-form/form-engine</code></td><td>^0.0.18</td><td>表单引擎：FormView 渲染器、createFormInstance、registerFormItems 注册自定义字段</td></tr>
+  <tr><td><code>@coding-form/form-engine</code></td><td>^0.0.19</td><td>表单引擎：FormView 渲染器、createFormInstance、registerFormItems 注册自定义字段</td></tr>
   <tr><td><code>@coding-script/script-engine</code></td><td>^0.0.9</td><td>Groovy 脚本转换引擎（GroovyScriptConvertorUtil）</td></tr>
   <tr><td><code>@flowgram.ai/fixed-layout-editor</code></td><td>1.0.8</td><td>固定布局流程编辑器框架，flow-design 基于其构建</td></tr>
   <tr><td>antd / antd-mobile</td><td>6 / 5</td><td>PC 与移动端 UI 组件库</td></tr>
@@ -591,7 +593,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dm</code></pre>
   <text x="35" y="132" font-size="12" fill="#334155">3. User 实现 IFlowOperator</text>
   <text x="35" y="156" font-size="12" fill="#334155">4. 实现 FlowOperatorGateway</text>
   <text x="35" y="180" font-size="12" fill="#334155">5. 鉴权过滤器写 UserContext</text>
-  <text x="35" y="204" font-size="12" fill="#334155">6.（可选）脚本仓储实现</text>
+  <text x="35" y="204" font-size="12" fill="#334155">6.（可选）节点视图 JS 仓储实现</text>
   <text x="35" y="228" font-size="12" fill="#334155">7.（可选）事件 IHandler 订阅</text>
   <text x="35" y="252" font-size="12" fill="#334155">8. 配置 CORS/反向代理到前端</text>
   <text x="35" y="284" font-size="12" font-weight="600" fill="#059669">→ /api/cmd/**  /api/query/**</text>
@@ -612,7 +614,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dm</code></pre>
   <!-- 约束 -->
   <rect x="620" y="30" width="260" height="280" rx="12" fill="#fffbeb" stroke="#f59e0b"/>
   <text x="750" y="56" text-anchor="middle" font-size="14" font-weight="700" fill="#92400e">通用约束</text>
-  <text x="635" y="84" font-size="12" fill="#334155">• 前后端版本对齐（0.1.x）</text>
+  <text x="635" y="84" font-size="12" fill="#334155">• 前后端版本对齐（0.4.x）</text>
   <text x="635" y="108" font-size="12" fill="#334155">• 前端跨包用完整包名 import</text>
   <text x="635" y="132" font-size="12" fill="#334155">• TS strict，禁用 any</text>
   <text x="635" y="156" font-size="12" fill="#334155">• 样式用 .module.scss</text>
@@ -633,13 +635,13 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dm</code></pre>
 <h3>后端</h3>
 <ul class="checklist">
   <li>项目正常启动，无 Bean 缺失异常</li>
-  <li>数据库生成 Flow Engine 相关表（flow_record / flow_todo_record / workflow / workflow_version 等）</li>
+  <li>数据库生成 Flow Engine 相关表（t_flow_record / t_flow_todo_record / t_flow_workflow / t_flow_workflow_version 等）</li>
   <li>实现 FlowOperatorGateway 并能按 ID 查到用户</li>
   <li>用户实体实现 IFlowOperator</li>
   <li>鉴权过滤器将当前用户写入 UserContext</li>
   <li>调用 POST /api/cmd/workflow/create 能创建空流程定义</li>
   <li>调用 GET /api/query/record/todo 不报错</li>
-  <li>（可选）实现 NodeViewJavaScriptRepository 支持脚本存储</li>
+  <li>实现 NodeViewJavaScriptRepository 支持节点视图 JS 存储（使用 starter 时必需）</li>
 </ul>
 
 <h3>前端</h3>

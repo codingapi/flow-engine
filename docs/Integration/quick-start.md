@@ -12,32 +12,40 @@
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
-    <!-- JPA 仓储实现（提供 11 张 t_flow_* 表与仓储 Bean） -->
+    <!-- JPA 仓储实现（提供 12 张 t_flow_* 表与仓储 Bean） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
-        <artifactId>flow-engine-starter-infra</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <artifactId>flow-engine-starter-infra-db</artifactId>
+        <version>0.4.0-SNAPSHOT</version>
+    </dependency>
+
+    <!-- 脚本执行/存储 Gateway 实现（t_script_key） -->
+    <dependency>
+        <groupId>com.codingapi.flow</groupId>
+        <artifactId>flow-engine-starter-infra-script</artifactId>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 命令 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-api</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 查询 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-query</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 </dependencies>
 ```
 
+> `flow-engine-starter` 已聚合 `infra-db` / `infra-script` / `api` / `query`，上面分项声明用于说明模块职责；只引 starter 也可运行。
 > 依赖 `flow-engine-starter` 后，`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 与 `META-INF/spring.factories` 会自动注册 `com.codingapi.flow.AutoConfiguration`，无需手动配置。
 
 ## 2. 提供必选 Bean
@@ -48,7 +56,7 @@
 |------|----------|
 | `FlowOperatorGateway` | 见 [流程用户体系](./user-integration.md) |
 | `NodeViewJavaScriptRepository` | 见 [仓储抽象](./repository-integration.md) |
-| `GroovyScriptRepository`、`TempGroovyScriptRepository` | 见 [仓储抽象](./repository-integration.md) |
+| 脚本仓储（`t_script_key`） | 由 `springboot-script-starter` 自动装配，无需自建 |
 
 完整清单见 [Spring Boot 自动配置](./auto-configuration.md)。
 

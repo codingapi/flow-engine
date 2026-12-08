@@ -1,11 +1,15 @@
 package com.codingapi.flow.script.action;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.annotation.GroovyScript;
+import com.codingapi.script.annotation.ScriptMode;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -22,14 +26,22 @@ public class ActionRejectScript {
     public static final String TYPE_TERMINATE = "TERMINATE";
 
     @Getter
-    @GroovyScript
-    private final String script;
+    @GroovyScript(type = FlowScriptTypes.ACTION_REJECT, mode = ScriptMode.REF)
+    private FlowScriptRef script;
+
+    /**
+     * Legacy constructor: accepts a script key or historical inline content.
+     *
+     * @param script script key or inline content
+     */
+    public ActionRejectScript(String script) {
+        this(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_REJECT, script, "ActionRejectScript#script"));
+    }
 
     public RejectResult execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         String result = FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .invoke(FlowScriptTypes.ACTION_REJECT, script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
         return new RejectResult(result);
     }
 
@@ -37,7 +49,7 @@ public class ActionRejectScript {
      * 退回至发起节点
      */
     public static ActionRejectScript defaultScript() {
-        return new ActionRejectScript(ScriptRegistryContext.getInstance().getActionRejectScript());
+        return new ActionRejectScript(FlowScriptJsonContext.getInstance().fromJson(FlowScriptTypes.ACTION_REJECT, ScriptRegistryContext.getInstance().getActionRejectScript(), "ActionRejectScript#default"));
     }
 
 

@@ -4,9 +4,8 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
-import com.codingapi.springboot.script.annotation.ScriptFunction;
-import com.codingapi.springboot.script.annotation.ScriptParameter;
-import com.codingapi.springboot.script.annotation.ScriptType;
+import com.codingapi.script.annotation.ScriptFunction;
+import com.codingapi.script.annotation.ScriptParameter;
 import lombok.AllArgsConstructor;
 
 import java.util.List;
@@ -17,7 +16,6 @@ import java.util.List;
  * $bind.getRecordById(1);
  * }
  */
-@ScriptType(description = "流程groovy脚本绑定对象")
 @AllArgsConstructor
 public class GroovyScriptBind {
 
