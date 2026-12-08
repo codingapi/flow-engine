@@ -5,8 +5,9 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.codingapi.flow</groupId>
-        <artifactId>flow-engine-parent</artifactId>
+        <artifactId>flow-engine-starter-interface</artifactId>
         <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <name>flow-engine-starter-query</name>

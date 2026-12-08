@@ -33,7 +33,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ## 2. 命令操作（`/api/cmd/record`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/FlowRecordController.java`
 
 | 方法 | 路径 | 请求体/参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -62,7 +62,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ## 3. 流程设计（`/api/cmd/workflow`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/WorkflowController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/WorkflowController.java`
 
 | 方法 | 路径 | 请求体/参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 
 ## 4. 查询（`/api/query/record`）
 
-`flow-engine-starter-query/src/main/java/com/codingapi/flow/query/controller/FlowRecordQueryController.java`
+`flow-engine-starter-interface/query/src/main/java/com/codingapi/flow/query/controller/FlowRecordQueryController.java`
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -124,7 +124,7 @@ public interface FlowRecordQueryService {
 
 ## 5. 流程查询（`/api/query/workflow`）
 
-`flow-engine-starter-query/src/main/java/com/codingapi/flow/query/controller/WorkflowQueryController.java`（直接基于 infra 的 JPA 仓储）
+`flow-engine-starter-interface/query/src/main/java/com/codingapi/flow/query/controller/WorkflowQueryController.java`（直接基于 infra 的 JPA 仓储）
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
@@ -134,7 +134,7 @@ public interface FlowRecordQueryService {
 
 ## 6. 节点视图脚本（`/api/cmd/node-view`）
 
-`flow-engine-starter-api/src/main/java/com/codingapi/flow/api/controller/NodeViewJavaScriptController.java`
+`flow-engine-starter-interface/api/src/main/java/com/codingapi/flow/api/controller/NodeViewJavaScriptController.java`
 
 | 方法 | 路径 | 参数/请求体 | 说明 |
 |---|---|---|---|

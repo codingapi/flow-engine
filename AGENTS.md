@@ -12,11 +12,12 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 |------|------|
 | `flow-engine-framework` | 核心工作流引擎框架（节点/动作/策略/脚本/服务） |
 | `flow-engine-starter` | Spring Boot 自动配置入口 |
-| `flow-engine-starter-api` | REST API 层 |
+| `flow-engine-starter-interface` | 接口层父模块（聚合 `api` / `query`） |
+| `flow-engine-starter-interface/api` | REST API 层（artifactId `flow-engine-starter-api`） |
 | `flow-engine-starter-infra` | 基础设施父模块（聚合 `db` / `script`） |
 | `flow-engine-starter-infra/db` | 持久化层（JPA 实体、仓储实现） |
 | `flow-engine-starter-infra/script` | 脚本执行/存储 Gateway 实现（`t_script_key`） |
-| `flow-engine-starter-query` | 查询层 |
+| `flow-engine-starter-interface/query` | 查询层（artifactId `flow-engine-starter-query`） |
 | `flow-engine-example` | 示例应用 |
 
 ### 框架层包结构

@@ -8,10 +8,12 @@
 |------|------|----------|
 | `flow-engine-framework` | 核心引擎：节点/动作/策略/脚本/服务/仓储接口（Spring 无关的领域核心） | 只读，一般不改动 |
 | `flow-engine-starter` | Spring Boot 自动配置入口，把引擎单例与 Spring 容器打通 | 直接依赖 |
-| `flow-engine-starter-infra-db` | JPA 持久化实现（11 张 `t_flow_*` 表 + 12 个仓储实现） | 可直接依赖；也可自行实现仓储接口替换 |
-| `flow-engine-starter-infra-script` | 脚本执行/存储 Gateway 实现（`t_script_key`） | `flow-engine-starter` 已聚合；也可单独引入 |
-| `flow-engine-starter-api` | 命令 REST API（发起/审批/撤销/催办/删除 + 流程设计 CRUD） | 可选依赖 |
-| `flow-engine-starter-query` | 查询 REST API（待办/已办/抄送/全部列表） | 可选依赖 |
+| `flow-engine-starter-interface` | 接口层父模块（聚合 `api` / `query`） | 由 starter 聚合 |
+| `flow-engine-starter-interface/api` | 命令 REST API（发起/审批/撤销/催办/删除 + 流程设计 CRUD） | 可选依赖 |
+| `flow-engine-starter-interface/query` | 查询 REST API（待办/已办/抄送/全部列表） | 可选依赖 |
+| `flow-engine-starter-infra` | 基础设施父模块（聚合 `db` / `script`） | 由 starter 聚合 |
+| `flow-engine-starter-infra/db` | JPA 持久化实现（11 张 `t_flow_*` 表 + 12 个仓储实现） | 可直接依赖；也可自行实现仓储接口替换 |
+| `flow-engine-starter-infra/script` | 脚本执行/存储 Gateway 实现（`t_script_key`） | `flow-engine-starter` 已聚合；也可单独引入 |
 | `flow-engine-example` | 下游集成范本（用户体系、事件订阅、脚本仓储、安全） | 参考实现 |
 
 ## 下游必须提供的能力（概览）

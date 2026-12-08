@@ -301,8 +301,7 @@
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-example</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
         </profile>
         <!-- mvn clean test -P travis-->
@@ -313,8 +312,7 @@
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
 
             <build>
@@ -365,8 +363,7 @@
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
                 <module>flow-engine-framework</module>
-                <module>flow-engine-starter-api</module>
-                <module>flow-engine-starter-query</module>
+                <module>flow-engine-starter-interface</module>
             </modules>
 
 
