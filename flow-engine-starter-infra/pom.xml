@@ -14,12 +14,10 @@
     <artifactId>flow-engine-starter-infra</artifactId>
     <packaging>pom</packaging>
     <name>flow-engine-starter-infra</name>
-    <description>旧坐标重定位：已拆分为 infra-db 与 infra-script（0.4.0）</description>
+    <description>基础设施父模块：聚合 infra-db（JPA）与 infra-script（脚本 Gateway）</description>
 
-    <distributionManagement>
-        <relocation>
-            <artifactId>flow-engine-starter-infra-db</artifactId>
-            <message>flow-engine-starter-infra has been split into flow-engine-starter-infra-db and flow-engine-starter-infra-script since 0.4.0</message>
-        </relocation>
-    </distributionManagement>
+    <modules>
+        <module>db</module>
+        <module>script</module>
+    </modules>
 </project>

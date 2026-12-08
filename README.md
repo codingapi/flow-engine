@@ -30,8 +30,9 @@ flow-engine
 ├── flow-engine-framework      # 核心流程引擎框架
 ├── flow-engine-starter        # Spring Boot 自动配置入口
 ├── flow-engine-starter-api    # REST API 层（命令操作：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset，含节点视图脚本接口）
-├── flow-engine-starter-infra-db      # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
-├── flow-engine-starter-infra-script  # 脚本执行/存储 Gateway 实现（t_script_key）
+├── flow-engine-starter-infra/        # 基础设施父模块
+│   ├── db/                           # 持久化层（JPA 实体、12 个仓储实现、含达梦方言）
+│   └── script/                       # 脚本执行/存储 Gateway 实现（t_script_key）
 ├── flow-engine-starter-query  # 查询层（流程记录与流程定义只读 API）
 ├── flow-engine-example        # 示例应用（H2/达梦数据库、JWT 认证、端口 8090）
 └── flow-frontend              # 前端项目（独立 Git 仓库，PC + 移动端，详见下文“前端模块架构”）
