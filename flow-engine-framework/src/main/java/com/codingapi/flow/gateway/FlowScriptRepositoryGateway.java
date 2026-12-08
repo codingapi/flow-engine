@@ -35,15 +35,6 @@ public interface FlowScriptRepositoryGateway {
     void saveAll(List<FlowScriptRecord> records);
 
     /**
-     * 保存草稿（用于 KEY 视图兼容：新节点默认脚本需要先有 key 供旧前端读取）。
-     *
-     * @param metaType 脚本类型
-     * @param ref      脚本引用
-     * @return 保存后的引用
-     */
-    FlowScriptRef saveDraft(String metaType, FlowScriptRef ref);
-
-    /**
      * 按 key 批量删除。
      *
      * @param keys 脚本 key

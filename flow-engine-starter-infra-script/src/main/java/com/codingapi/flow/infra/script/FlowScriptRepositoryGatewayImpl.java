@@ -51,17 +51,6 @@ public class FlowScriptRepositoryGatewayImpl implements FlowScriptRepositoryGate
     }
 
     @Override
-    public FlowScriptRef saveDraft(String metaType, FlowScriptRef ref) {
-        if (ref == null) {
-            return null;
-        }
-        ScriptKeyRef scriptRef = toScriptRef(ref);
-        ScriptKeyRef saved = ScriptKeyRefContext.getInstance().saveDraft(metaType, scriptRef);
-        bind(ref, saved);
-        return ref;
-    }
-
-    @Override
     public int deleteByKeys(Collection<String> keys) {
         return ScriptKeyRefContext.getInstance().deleteAll(keys);
     }

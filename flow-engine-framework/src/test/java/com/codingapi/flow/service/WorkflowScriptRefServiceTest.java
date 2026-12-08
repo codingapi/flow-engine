@@ -18,6 +18,7 @@ import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.flow.strategy.node.NodeTitleStrategy;
 import com.codingapi.flow.user.User;
 import com.codingapi.flow.workflow.Workflow;
+import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
 import com.codingapi.flow.script.ref.FlowScriptRef;
@@ -67,21 +68,52 @@ class WorkflowScriptRefServiceTest {
     }
 
     @Test
-    void should_rotate_keys_on_each_save_and_keep_old_rows() {
+    void should_update_existing_key_on_normal_save() {
         MyFlowServiceFactory factory = new MyFlowServiceFactory();
-        RejectAction rejectAction = rejectAction();
-        Workflow workflow = workflow(rejectAction);
+        Workflow workflow = workflow(rejectAction());
+        RejectAction nodeRejectAction = rejectAction(workflow);
 
         factory.workflowService.saveWorkflow(workflow);
-        String firstKey = rejectAction.getScript().getScript().key();
+        String firstKey = nodeRejectAction.getScript().getScript().key();
+
+        String updatedScript = INLINE_SCRIPT.replace("TERMINATE", "pass");
+        nodeRejectAction.setScriptRef(nodeRejectAction.getScript().getScript().change(updatedScript));
+        factory.workflowService.saveWorkflow(workflow);
+        String secondKey = nodeRejectAction.getScript().getScript().key();
+
+        assertEquals(firstKey, secondKey, "普通保存已有 key 的脚本必须走更新，不能换 key");
+        assertEquals(updatedScript, TestScriptSupport.repository().load(firstKey).content());
+    }
+
+    @Test
+    void should_rotate_keys_when_creating_new_version() {
+        MyFlowServiceFactory factory = new MyFlowServiceFactory();
+        Workflow workflow = workflow(rejectAction());
+        RejectAction nodeRejectAction = rejectAction(workflow);
 
         factory.workflowService.saveWorkflow(workflow);
-        String secondKey = rejectAction.getScript().getScript().key();
+        String oldKey = nodeRejectAction.getScript().getScript().key();
 
-        assertNotEquals(firstKey, secondKey, "每次保存应换新 key（版本隔离）");
-        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(firstKey).content(),
-                "旧版本仍引用旧 key，正文不能被删除");
-        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(secondKey).content());
+        WorkflowVersion version = new WorkflowVersion(workflow);
+        version.setVersionName("v2");
+        factory.workflowService.saveWorkflowVersion(version, true, true);
+        String newKey = nodeRejectAction.getScript().getScript().key();
+
+        assertNotEquals(oldKey, newKey, "创建新版本时应换新 key，历史版本继续引用旧 key");
+        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(oldKey).content(),
+                "历史版本引用的旧 key 正文不能被删除");
+        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(newKey).content());
+    }
+
+    private RejectAction rejectAction(Workflow workflow) {
+        return workflow.getNodes().stream()
+                .filter(ApprovalNode.class::isInstance)
+                .map(ApprovalNode.class::cast)
+                .flatMap(node -> node.getActions().stream())
+                .filter(RejectAction.class::isInstance)
+                .map(RejectAction.class::cast)
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test

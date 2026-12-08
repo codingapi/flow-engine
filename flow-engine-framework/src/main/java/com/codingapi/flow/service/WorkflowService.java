@@ -46,8 +46,12 @@ public class WorkflowService {
 
         currentVersion.enableVersion();
         if (currentVersion.getId() == 0) {
-            // 新版本：脚本引用换新 key（旧版本继续引用旧 key），并在同一事务内写入 t_script_key
-            WorkflowGroovyScriptUtils.resetScripts(currentVersion);
+            if (creatable) {
+                // 创建新版本：Groovy 脚本换新 key，旧版本继续引用旧 key
+                WorkflowGroovyScriptUtils.resetGroovyScripts(currentVersion);
+            }
+            // JS 视图脚本仍按原生命周期处理
+            WorkflowGroovyScriptUtils.resetJavaScripts(currentVersion);
         }
         updateList.add(currentVersion);
 

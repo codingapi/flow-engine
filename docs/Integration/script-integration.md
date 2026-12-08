@@ -215,7 +215,8 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 
 版本与删除：
 
-- 新版本：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，互不影响。
+- **普通保存**（`saveWorkflow`，`creatable=false`）：已有 key 的脚本按 key 更新正文，不轮换 key；无 key 的新脚本创建。
+- **创建新版本**（`creatable=true`）：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，互不影响。
 - 删除流程/版本：`FlowScriptRefs.delete` → `FlowScriptRepositoryGateway.deleteByKeys`，重复删除幂等。
 - 孤儿清理暂不启用：当前与历史版本保留各自 key，不做 `sync(previous)` 级联删除；避免误删历史版本仍在引用的脚本。
 
@@ -241,11 +242,11 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 
 ### 4.6 前端契约
 
-- 设计器 API 通过 `scriptView=KEY|REF` 选择脚本形态，**默认 KEY**：旧前端继续按 key 读取/保存；0.4 新前端显式传 `REF`，加载/新建返回 `{key, content}`，保存返回回填 key 后的设计器 JSON。
-- KEY 视图下，`create` / `create-node` / `create-custom-action` 会先把无 key 的默认脚本物化为 DRAFT，保证旧前端能按 key 读取/编辑；REF 视图不做物化。
-- 编辑器只更新前端状态，不再按 key 即时保存；脚本正文随流程定义一起提交，避免「编辑器已保存新正文 → 定义里是旧正文 → 保存定义覆盖」。
-- 新节点/默认脚本在 REF 视图下保存前 key 为空，编辑器必须支持空 key（不按 key GET、不按 key 保存）。
-- 旧前端仍可发送 key：后端按 key 从脚本表加载正文，功能兼容；但每次保存会轮换 key，旧 key 不再被新定义引用。
+- 设计器 API 一律返回 `{key, content}`；`create` / `create-node` / `create-custom-action` **不生成 key、不写脚本行**，只在保存流程时统一创建/更新。
+- 前端按 `metaType + content` 编辑脚本，不按 key 获取正文或元数据（见前端 issue）。
+- 编辑器只更新前端状态，不再按 key 即时保存；脚本正文随流程定义一起提交。
+- 保存流程时：无 key 的 ref → 新建脚本行并回填 key；有 key 的 ref → 按 key 更新正文；与流程定义落库同事务。
+- 新节点/默认脚本在保存前 key 为空，编辑器必须支持空 key；保存后使用返回的 `{key, content}` 更新前端状态。
 
 ## 5. 替换默认脚本
 
@@ -273,7 +274,7 @@ ScriptRegistryContext.getInstance().setRegistry(new CustomScriptRegistry());
 
 - 执行入口：framework 的 `FlowScriptExecutorGateway`；生产实现 `flow-engine-starter-infra-script` 委托 `ScriptExecutor`，方法名/返回类型/出入参来自 infra-script 注册的 `FlowScriptTypes` 元数据。
 - 编译缓存：按脚本正文 SHA256 键控的 LRU 缓存，默认上限 10240。
-- 草稿：`FlowScriptRepositoryGateway.saveDraft` 由 infra-script 委托脚本库实现；流程侧默认不使用（新脚本在流程保存时直接 READY），仅 `scriptView=KEY` 兼容旧前端时为新建节点默认脚本物化 DRAFT。
+- 草稿：流程侧不再使用脚本库的 DRAFT 能力，只使用 `saveAll`（新 key 创建、已有 key 更新）。上游 `saveDraft`/DRAFT 状态是否移除由上游单独评估。
 - REST：`/api/script`（新）与 `/api/groovy-script/*`（兼容）。
 
 ## 7. 脚本辅助工具

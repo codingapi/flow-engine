@@ -18,7 +18,6 @@ import com.codingapi.flow.node.factory.NodeFactory;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
-import com.codingapi.flow.script.ref.FlowScriptRefs;
 import com.codingapi.flow.service.WorkflowService;
 import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
@@ -115,12 +114,12 @@ public class WorkflowController {
     }
 
     @PostMapping("/create")
-    public SingleResponse<JSONObject> create(
-            @RequestParam(defaultValue = "KEY") String scriptView) {
+    public SingleResponse<JSONObject> create() {
         Workflow workflow = WorkflowBuilder.builder()
                 .build(false);
         workflow.addDefaultNodesAndEdges();
-        return SingleResponse.of(workflowView(workflow, scriptView));
+        // 仅构造对象，不生成 key、不写脚本行；保存流程时才统一创建。
+        return SingleResponse.of(JSONObject.parseObject(workflow.toDesignJson()));
     }
 
     @PostMapping("/import")
@@ -151,27 +150,26 @@ public class WorkflowController {
     }
 
     @PostMapping("/create-custom-action")
-    public SingleResponse<Map<String,Object>> createCustomAction(
-            @RequestParam(defaultValue = "KEY") String scriptView) {
+    public SingleResponse<Map<String,Object>> createCustomAction() {
         CustomAction action = CustomAction.defaultAction();
-        return SingleResponse.of(nodeView(action, scriptView));
+        return SingleResponse.of(FlowScriptJsonContext.getInstance()
+                .withRef(action::toMap));
     }
 
 
     @PostMapping("/create-node")
-    public SingleResponse<Map<String, Object>> createNode(@RequestBody NodeCreateRequest request,
-                                                          @RequestParam(defaultValue = "KEY") String scriptView) {
+    public SingleResponse<Map<String, Object>> createNode(@RequestBody NodeCreateRequest request) {
         NodeType type = NodeType.valueOf(request.getType());
         IFlowNode node = NodeFactory.getInstance().createNode(type);
         if (node instanceof IBlockNode blockNode) {
             blockNode.addDefaultBranch(2);
         }
-        return SingleResponse.of(nodeView(node, scriptView));
+        return SingleResponse.of(FlowScriptJsonContext.getInstance()
+                .withRef(node::toMap));
     }
 
     @PostMapping("/save")
-    public SingleResponse<JSONObject> save(@RequestBody JSONObject request,
-                                           @RequestParam(defaultValue = "KEY") String scriptView) {
+    public SingleResponse<JSONObject> save(@RequestBody JSONObject request) {
         IFlowOperator current = (IFlowOperator) UserContext.getInstance().current();
         if (current != null) {
             request.put("createdOperator", String.valueOf(current.getUserId()));
@@ -186,45 +184,14 @@ public class WorkflowController {
         } else {
             workflowService.saveWorkflow(workflow,true);
         }
-        // 保存后 key 已回填（新脚本也拿到了 key）；按请求视图返回：
-        // KEY（默认）兼容旧前端，REF 为新设计器返回 {key, content}。
-        return SingleResponse.of(workflowView(workflow, scriptView));
+        // 保存时无 key 的脚本已创建、有 key 的已更新；返回回填 key 后的设计器视图。
+        return SingleResponse.of(JSONObject.parseObject(workflow.toDesignJson()));
     }
 
     @GetMapping("/load")
-    public SingleResponse<JSONObject> load(String id,
-                                           @RequestParam(defaultValue = "KEY") String scriptView) {
+    public SingleResponse<JSONObject> load(String id) {
         Workflow workflow = workflowService.getWorkflowById(id);
-        return SingleResponse.of(workflowView(workflow, scriptView));
-    }
-
-    private JSONObject workflowView(Workflow workflow, String scriptView) {
-        if (isRef(scriptView)) {
-            return JSONObject.parseObject(workflow.toDesignJson());
-        }
-        // 旧前端按 key 读取/保存脚本：先把无 key 的默认脚本物化为 draft，再输出 KEY 视图。
-        FlowScriptRefs.materializeDrafts(workflow);
-        return JSONObject.parseObject(workflow.toJson());
-    }
-
-    private Map<String, Object> nodeView(Object node, String scriptView) {
-        if (isRef(scriptView)) {
-            return FlowScriptJsonContext.getInstance().withRef(() -> {
-                if (node instanceof IFlowNode flowNode) {
-                    return flowNode.toMap();
-                }
-                return ((CustomAction) node).toMap();
-            });
-        }
-        FlowScriptRefs.materializeDrafts(node);
-        if (node instanceof IFlowNode flowNode) {
-            return flowNode.toMap();
-        }
-        return ((CustomAction) node).toMap();
-    }
-
-    private boolean isRef(String scriptView) {
-        return "REF".equalsIgnoreCase(scriptView);
+        return SingleResponse.of(JSONObject.parseObject(workflow.toDesignJson()));
     }
 
 }

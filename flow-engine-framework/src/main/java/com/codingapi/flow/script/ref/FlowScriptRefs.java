@@ -70,32 +70,6 @@ public final class FlowScriptRefs {
     }
 
     /**
-     * 为 KEY 视图物化草稿：把无 key 的脚本保存为 DRAFT 并回填 key。
-     * <p>
-     * 只用于 0.4.0 的旧前端兼容窗口（`scriptView=KEY`）：旧前端按 key 读取/保存脚本，
-     * 新流程/新节点的默认脚本必须先有 key。REF 视图不调用本方法。
-     *
-     * @param root 对象图根节点
-     * @return 物化的脚本数量
-     */
-    public static int materializeDrafts(Object root) {
-        List<FlowScriptRefScanner.Slot> slots = FlowScriptRefScanner.scan(root);
-        assertNotShared(slots);
-        int count = 0;
-        for (FlowScriptRefScanner.Slot slot : slots) {
-            FlowScriptRef ref = slot.ref();
-            if (ref == null || ref.key() != null) {
-                continue;
-            }
-            FlowScriptRef saved = FlowScriptGatewayContext.getInstance().repository()
-                    .saveDraft(slot.metaType(), ref);
-            slot.write(saved);
-            count++;
-        }
-        return count;
-    }
-
-    /**
      * 为新版本复制脚本：已有 key 的槽位换成「同正文、无 key」的新 ref，
      * 随后由 {@link #save(Object)} 生成新 key；旧版本继续引用旧 key。
      * <p>

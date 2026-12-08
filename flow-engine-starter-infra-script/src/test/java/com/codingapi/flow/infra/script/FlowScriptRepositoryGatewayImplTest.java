@@ -64,16 +64,36 @@ class FlowScriptRepositoryGatewayImplTest {
     }
 
     @Test
-    void should_save_draft_delete_and_return_null_for_missing() {
-        FlowScriptRef draft = gateway.saveDraft(FlowScriptTypes.ACTION_DISPLAY, FlowScriptRef.of("def run(request){return true}"));
-        assertNotNull(draft.key());
+    void should_delete_and_return_null_for_missing() {
+        FlowScriptRef saved = gateway.save(FlowScriptTypes.ACTION_DISPLAY, FlowScriptRef.of("def run(request){return true}"));
+        assertNotNull(saved.key());
 
-        assertEquals(1, gateway.deleteByKeys(List.of(draft.key())));
-        assertNull(gateway.load(draft.key()));
-        gateway.deleteByKeys(List.of(draft.key()));
-        assertNull(gateway.load(draft.key()));
+        assertEquals(1, gateway.deleteByKeys(List.of(saved.key())));
+        assertNull(gateway.load(saved.key()));
+        gateway.deleteByKeys(List.of(saved.key()));
+        assertNull(gateway.load(saved.key()));
         assertNull(gateway.save(null, null));
-        assertNull(gateway.saveDraft(null, null));
+    }
+
+    @Test
+    void should_create_new_and_update_existing_in_one_save_all() {
+        FlowScriptRef existing = gateway.save(FlowScriptTypes.CONDITION,
+                FlowScriptRef.of("def run(request){return 'old'}"));
+        String existingKey = existing.key();
+
+        FlowScriptRef existingChanged = FlowScriptRef.of(existingKey,
+                "def run(request){return 'updated'}");
+        FlowScriptRef created = FlowScriptRef.of("def run(request){return 'new'}");
+
+        gateway.saveAll(List.of(
+                new FlowScriptRecord(FlowScriptTypes.CONDITION, existingChanged),
+                new FlowScriptRecord(FlowScriptTypes.ROUTER, created)));
+
+        assertEquals(existingKey, existingChanged.key(), "已有 key 的脚本必须走更新");
+        assertEquals("def run(request){return 'updated'}", gateway.load(existingKey).content());
+        assertNotNull(created.key(), "无 key 的脚本必须在保存时创建");
+        assertEquals("def run(request){return 'new'}", gateway.load(created.key()).content());
+        assertEquals(FlowScriptTypes.ROUTER, gateway.metaTypeOf(created.key()));
     }
 
     private static final class InMemoryRepository implements ScriptKeyRefRepository {

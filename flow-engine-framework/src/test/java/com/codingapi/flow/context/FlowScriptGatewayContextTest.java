@@ -74,11 +74,6 @@ class FlowScriptGatewayContextTest {
         }
 
         @Override
-        public FlowScriptRef saveDraft(String metaType, FlowScriptRef ref) {
-            return ref;
-        }
-
-        @Override
         public int deleteByKeys(Collection<String> keys) {
             return 0;
         }

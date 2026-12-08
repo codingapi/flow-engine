@@ -108,20 +108,6 @@ class FlowScriptRefsTest {
     }
 
     @Test
-    void should_materialize_drafts_for_key_view() {
-        TestScriptSupport.ensure();
-        Graph graph = new Graph(FlowScriptRef.of("def run(request){return true}"));
-
-        int materialized = FlowScriptRefs.materializeDrafts(graph);
-
-        assertEquals(1, materialized);
-        assertNotNull(graph.script.key());
-        assertEquals("def run(request){return true}",
-                TestScriptSupport.repository().load(graph.script.key()).content());
-        assertEquals(0, FlowScriptRefs.materializeDrafts(graph), "已有 key 的脚本不重复物化");
-    }
-
-    @Test
     void should_collect_snapshot_and_keys() {
         TestScriptSupport.ensure();
         Graph graph = new Graph(FlowScriptRef.of("def run(request){return 1}"));

@@ -50,7 +50,7 @@ content_hash: 42b4c00cdcb8aac4c1695f7d503b1ec953ab4ea3b3f92067e2312c31ea9d4a69
 - **依赖隔离**：framework 只依赖脚本 annotation（`@GroovyScript`/`ScriptMode`）与自有值对象/元数据；执行与存储通过 Gateway 隔离，实现在 `flow-engine-starter-infra-script`。
 - **类型元数据上移**：12 类脚本的方法名、返回类型、绑定与请求对象由 `FlowScriptTypes` 以 `FlowScriptMetadata` 定义，执行器按 `metaType` 取元数据。
 - **两种序列化视图**：`FlowScriptJsonContext` 统一换算持久化视图（key）与设计器/传输视图（`{key, content}`）。
-- **生命周期**：`FlowScriptRefs` 负责批量保存、key-only 正文保护、共享引用拒绝、新版本换 key、删除、运行时快照与 KEY 视图草稿物化。
+- **生命周期**：`FlowScriptRefs` 负责批量保存、key-only 正文保护、共享引用拒绝、新版本换 key、删除与运行时快照；保存时无 key 新建、有 key 更新，不产生 DRAFT。
 - **快照隔离**：运行时优先使用 `WorkflowRuntime.scripts` 的快照正文，设计期修改脚本不影响在途流程。
 
 ## 核心模型
@@ -64,7 +64,7 @@ content_hash: 42b4c00cdcb8aac4c1695f7d503b1ec953ab4ea3b3f92067e2312c31ea9d4a69
 | `FlowScriptRefs` | 保存、版本复制、删除、快照、持久化断言、草稿物化 | `flow-engine-framework/.../script/ref/FlowScriptRefs.java` |
 | `FlowScriptRefScanner` | 对象图槽位扫描（含 owner，不依赖脚本库扫描器） | `flow-engine-framework/.../script/ref/FlowScriptRefScanner.java` |
 | `FlowScriptExecutorGateway` | 执行端口 | `flow-engine-framework/.../gateway/FlowScriptExecutorGateway.java` |
-| `FlowScriptRepositoryGateway` | 存储端口（load/save/saveAll/saveDraft/delete/metaTypeOf） | `flow-engine-framework/.../gateway/FlowScriptRepositoryGateway.java` |
+| `FlowScriptRepositoryGateway` | 存储端口（load/save/saveAll/delete/metaTypeOf） | `flow-engine-framework/.../gateway/FlowScriptRepositoryGateway.java` |
 | `FlowScriptGatewayContext` | Gateway 注册上下文（`com.codingapi.flow.context`），未注册 fail-fast | `flow-engine-framework/.../context/FlowScriptGatewayContext.java` |
 | `FlowScriptRuntimeContext` | 运行时执行代理（快照优先） | `flow-engine-framework/.../script/runtime/FlowScriptRuntimeContext.java` |
 | `IScriptRegistry` / `DefaultScriptRegistry` | 默认脚本正文（不是 key） | `flow-engine-framework/.../script/registry/` |
@@ -123,11 +123,12 @@ String title = FlowScriptRuntimeContext.getInstance()
 4. **两种视图不可混用**：持久化只写 key；设计器/传输写 `{key, content}`。`FlowScriptJsonContext` 是唯一换算入口。
 5. **运行时快照优先**：`WorkflowRuntime.toWorkflow()` 必须显式传入 `scripts` 快照，不能依赖线程缓存装载顺序。
 6. **Gateway fail-fast**：未引入 `flow-engine-starter-infra-script` 且未注册 Gateway 时，保存/执行直接给出明确错误，不使用空实现。
+7. **保存即创建/更新**：`create` 系列接口不写脚本行；`FlowScriptRefs.save` 对无 key 的 ref 创建、有 key 的 ref 更新；流程侧不产生 DRAFT。
 
 ## 相关测试
 
 - `FlowScriptJsonContextTest`：两种视图、fastjson 兼容、key 缺正文 fail-fast。
-- `FlowScriptRefsTest`：批量保存、正文保护、共享引用、版本复制换 key、KEY 视图草稿物化。
+- `FlowScriptRefsTest`：批量保存、正文保护、共享引用、版本复制换 key。
 - `ScriptRegistryCompatibilityTest`：旧自定义 registry 返回 key 的兼容。
 - `WorkflowScriptRefServiceTest`：流程定义持久化只写 key、保存轮换 key、运行时快照隔离、条件分支深层脚本扫描。
 - `WorkflowTransferServiceTest`：导入导出兼容 key + `groovyScripts`。

@@ -113,11 +113,6 @@ public final class TestScriptSupport {
         }
 
         @Override
-        public FlowScriptRef saveDraft(String metaType, FlowScriptRef ref) {
-            return save(metaType, ref);
-        }
-
-        @Override
         public int deleteByKeys(Collection<String> keys) {
             int count = 0;
             for (String key : keys) {
