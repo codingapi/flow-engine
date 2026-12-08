@@ -4,9 +4,9 @@ import com.codingapi.flow.cache.WorkflowRuntimeCache;
 import com.codingapi.flow.exception.FlowExecutionException;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
+import com.codingapi.flow.script.ref.FlowScriptRefs;
 import com.codingapi.flow.repository.WorkflowRuntimeRepository;
 import com.codingapi.flow.repository.WorkflowVersionRepository;
-import com.codingapi.flow.transfer.WorkflowGroovyScriptTransferService;
 import com.codingapi.flow.transfer.WorkflowImportMode;
 import com.codingapi.flow.transfer.WorkflowTransferService;
 import com.codingapi.flow.utils.Base64Utils;
@@ -37,6 +37,7 @@ public class WorkflowService {
      * @param currentVersion 当前版本
      * @param creatable      是否创建新的版本
      */
+    @Transactional
     public void saveWorkflowVersion(WorkflowVersion currentVersion, boolean creatable, boolean enable) {
         List<WorkflowVersion> updateList = new ArrayList<>();
 
@@ -45,10 +46,7 @@ public class WorkflowService {
 
         currentVersion.enableVersion();
         if (currentVersion.getId() == 0) {
-            // 兼容历史设计数据：旧版设计器可能把脚本正文直接写入脚本字段，
-            // 保存前先归一化为脚本key，避免悬空的脚本内容在运行时才以空指针暴露（issue #235）
-            new WorkflowGroovyScriptTransferService().normalizeInlineScripts(currentVersion);
-            // 新创建的版本，替换脚本
+            // 新版本：脚本引用换新 key（旧版本继续引用旧 key），并在同一事务内写入 t_script_key
             WorkflowGroovyScriptUtils.resetScripts(currentVersion);
         }
         updateList.add(currentVersion);
@@ -71,6 +69,10 @@ public class WorkflowService {
             }
         }
 
+        // 先落脚本并回填 key，再写流程/版本 JSON：持久化视图只允许写 key。
+        WorkflowGroovyScriptUtils.saveScripts(workflow);
+        FlowScriptRefs.assertAllPersisted(workflow);
+
         workflowVersionRepository.saveAll(updateList);
         if (enable) {
             try {
@@ -80,9 +82,6 @@ public class WorkflowService {
             }
         }
         workflowRepository.save(workflow);
-
-        WorkflowGroovyScriptUtils.saveScripts(workflow);
-
     }
 
 
@@ -123,6 +122,7 @@ public class WorkflowService {
      *
      * @param versionId 版本id
      */
+    @Transactional
     public void deleteVersion(long versionId) {
         WorkflowVersion version = workflowVersionRepository.get(versionId);
         if (version != null && version.isCurrent()) {
@@ -204,6 +204,7 @@ public class WorkflowService {
      *
      * @param workflow 流程对象
      */
+    @Transactional
     public void saveWorkflow(Workflow workflow, boolean enable) {
         WorkflowVersion workflowVersion = new WorkflowVersion(workflow);
         this.saveWorkflowVersion(workflowVersion, false, enable);

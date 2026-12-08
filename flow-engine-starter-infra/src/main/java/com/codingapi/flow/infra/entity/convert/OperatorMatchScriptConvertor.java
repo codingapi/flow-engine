@@ -11,7 +11,7 @@ public class OperatorMatchScriptConvertor implements AttributeConverter<Operator
         if (script == null) {
             return null;
         }
-        return script.getScript();
+        return script.getScript() == null ? null : script.getScript().key();
     }
 
     @Override

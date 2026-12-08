@@ -26,6 +26,14 @@
         <dependency>
             <groupId>com.codingapi.springboot</groupId>
             <artifactId>springboot-starter-data-fast</artifactId>
+            <exclusions>
+                <!-- 旧脚本框架由 springboot-script-starter 取代（issue #324），
+                     避免旧 /api/groovy-script 控制器与新兼容控制器重复映射 -->
+                <exclusion>
+                    <groupId>com.codingapi.springboot</groupId>
+                    <artifactId>springboot-starter-script</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

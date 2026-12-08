@@ -48,7 +48,7 @@
 |------|----------|
 | `FlowOperatorGateway` | 见 [流程用户体系](./user-integration.md) |
 | `NodeViewJavaScriptRepository` | 见 [仓储抽象](./repository-integration.md) |
-| `GroovyScriptRepository`、`TempGroovyScriptRepository` | 见 [仓储抽象](./repository-integration.md) |
+| 脚本仓储（`t_script_key`） | 由 `springboot-script-starter` 自动装配，无需自建 |
 
 完整清单见 [Spring Boot 自动配置](./auto-configuration.md)。
 

@@ -1,10 +1,14 @@
 package com.codingapi.flow.script.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.annotation.GroovyScript;
+import com.codingapi.script.annotation.ScriptMode;
+import com.codingapi.script.domain.ScriptKeyRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyWorkflowRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
-import com.codingapi.springboot.script.annotation.GroovyScript;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -18,19 +22,27 @@ import java.util.Map;
 public class OperatorMatchScript {
 
     @Getter
-    @GroovyScript
-    private final String script;
+    @GroovyScript(type = FlowScriptTypes.OPERATOR_MATCH, mode = ScriptMode.REF)
+    private ScriptKeyRef script;
+
+    /**
+     * Legacy constructor: accepts a script key or historical inline content.
+     *
+     * @param script script key or inline content
+     */
+    public OperatorMatchScript(String script) {
+        this(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.OPERATOR_MATCH, script, "OperatorMatchScript#script"));
+    }
 
     public boolean execute(GroovyWorkflowRequest request) {
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .invoke(FlowScriptTypes.OPERATOR_MATCH, script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**
      * 任意人
      */
     public static OperatorMatchScript any() {
-        return new OperatorMatchScript(ScriptRegistryContext.getInstance().getOperatorMatchScript());
+        return new OperatorMatchScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getOperatorMatchScript()));
     }
 }

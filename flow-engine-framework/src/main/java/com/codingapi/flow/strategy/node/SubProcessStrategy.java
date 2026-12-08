@@ -1,5 +1,9 @@
 package com.codingapi.flow.strategy.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.domain.SubProcessRecord;
 import com.codingapi.flow.exception.FlowExecutionException;
@@ -55,7 +59,9 @@ public class SubProcessStrategy extends BaseStrategy {
     private boolean resettable;
 
     public SubProcessStrategy(String subProcessScript, boolean submit) {
-        this(subProcessScript, submit, SubProcessResultScript.defaultScript().getScript(), false, false);
+        this.submit = submit;
+        this.subProcessScript = new SubProcessScript(subProcessScript);
+        this.resultScript = SubProcessResultScript.defaultScript();
     }
 
     public SubProcessStrategy(String subProcessScript, boolean submit, String resultScript) {
@@ -104,9 +110,11 @@ public class SubProcessStrategy extends BaseStrategy {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", subProcessScript.getScript());
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                subProcessScript.getScript(), "SubProcessStrategy#script"));
         map.put("submit", submit);
-        map.put("resultScript", resultScript.getScript());
+        map.put("resultScript", FlowScriptJsonContext.getInstance().toJsonValue(
+                resultScript.getScript(), "SubProcessStrategy#resultScript"));
         map.put("showParentProcessRecords", showParentProcessRecords);
         map.put("resettable", resettable);
         return map;
@@ -115,12 +123,14 @@ public class SubProcessStrategy extends BaseStrategy {
     public static SubProcessStrategy fromMap(Map<String, Object> map) {
         SubProcessStrategy processStrategy = IMapConvertor.fromMap(map, SubProcessStrategy.class);
         if (processStrategy == null) return null;
-        processStrategy.subProcessScript = new SubProcessScript((String) map.get("script"));
+        processStrategy.subProcessScript = new SubProcessScript(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.SUB_PROCESS, map.get("script"), "SubProcessStrategy#script"));
         processStrategy.submit = map.get("submit") == null || Boolean.parseBoolean(map.get("submit").toString());
         Object resultScript = map.get("resultScript");
         processStrategy.resultScript = resultScript == null
                 ? SubProcessResultScript.defaultScript()
-                : new SubProcessResultScript(resultScript.toString());
+                : new SubProcessResultScript(FlowScriptJsonContext.getInstance()
+                        .fromJson(FlowScriptTypes.SUB_PROCESS_RESULT, resultScript, "SubProcessStrategy#resultScript"));
         Object showParentProcessRecords = map.get("showParentProcessRecords");
         processStrategy.showParentProcessRecords = showParentProcessRecords != null
                 && Boolean.parseBoolean(showParentProcessRecords.toString());

@@ -1,5 +1,9 @@
 package com.codingapi.flow.action.actions;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
@@ -52,6 +56,10 @@ public class RejectAction extends BaseAction {
         this.script = ((RejectAction) action).script;
     }
 
+    public void setScriptRef(ScriptKeyRef ref) {
+        this.script = ref == null ? null : new ActionRejectScript(ref);
+    }
+
     public void setScript(String script) {
         this.script = new ActionRejectScript(script);
     }
@@ -59,14 +67,15 @@ public class RejectAction extends BaseAction {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", script.getScript());
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(script.getScript(), "RejectAction#script"));
         return map;
     }
 
     public static RejectAction fromMap(Map<String, Object> data) {
         RejectAction rejectAction = BaseAction.fromMap(data, RejectAction.class);
-        String script = (String) data.get("script");
-        rejectAction.setScript(script);
+        Object script = data.get("script");
+        rejectAction.setScriptRef(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.ACTION_REJECT, script, "RejectAction#script"));
         return rejectAction;
     }
 

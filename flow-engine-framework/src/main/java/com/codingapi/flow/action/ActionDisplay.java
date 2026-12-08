@@ -8,6 +8,9 @@ import java.util.Map;
 import org.springframework.util.StringUtils;
 
 import com.codingapi.flow.script.action.ActionDisplayScript;
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
 import com.codingapi.flow.session.FlowSession;
 
 /**
@@ -48,7 +51,8 @@ public class ActionDisplay {
         map.put("title", title);
         map.put("style", style);
         map.put("icon", icon);
-        map.put("script", script!=null?script.getScript():null);
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                script != null ? script.getScript() : null, "ActionDisplay#script"));
         return map;
     }
 
@@ -57,9 +61,11 @@ public class ActionDisplay {
         display.setTitle((String) map.get("title"));
         display.setStyle((String) map.get("style"));
         display.setIcon((String) map.get("icon"));
-        String script = (String) map.get("script");
-        if(StringUtils.hasLength(script)){
-            display.setScript(new ActionDisplayScript(script));
+        Object script = map.get("script");
+        ScriptKeyRef ref = FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.ACTION_DISPLAY, script, "ActionDisplay#script");
+        if (ref != null) {
+            display.setScript(new ActionDisplayScript(ref));
         }
         return display;
     }

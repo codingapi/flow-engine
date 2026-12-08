@@ -23,6 +23,12 @@
             <artifactId>flow-engine-framework</artifactId>
         </dependency>
 
+        <!-- 新一代脚本能力装配：t_script_key、仓储、REST、元数据注册、草稿清理 -->
+        <dependency>
+            <groupId>com.codingapi.script</groupId>
+            <artifactId>springboot-script-starter</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>com.codingapi.flow</groupId>
             <artifactId>flow-engine-starter-infra</artifactId>

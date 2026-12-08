@@ -84,7 +84,7 @@ public void afterPropertiesSet() {
 | 2 | `IFlowOperator` 实现类 | 用户实体/DTO | 由 Gateway 返回，经 `FlowOperatorLocalThreadCache` 缓存 |
 | 3 | `NodeViewJavaScriptRepository` | 节点视图 JS 持久化（infra 无实现） | `NodeViewJavaScriptCacheContextRegister` 构造器 |
 | 4 | 13 个仓储接口实现 | 引入 `flow-engine-starter-infra` 则自动提供；否则自行实现 | `RepositoryHolderContextRegister` / `FlowRecordService` / `WorkflowService` |
-| 5 | `GroovyScriptRepository` + `TempGroovyScriptRepository` | 脚本持久化 SPI（外部 starter-script） | 自注册到对应 `*RepositoryContext` 单例 |
+| 5 | `ScriptKeyRefRepository` + `ScriptMetadataProvider` + `ScriptKeyGenerator` | 脚本正文/元数据/key 规则；引入 `springboot-script-starter` 与 `flow-engine-starter` 时自动装配 | `ScriptKeyRefContext`、`ScriptMetadataContext`、`ScriptKeyGeneratorContext` |
 
 ### 可选（有默认实现 / 按需替换）
 
@@ -92,7 +92,8 @@ public void afterPropertiesSet() {
 |---|---|---|---|
 | 1 | `FlowIDGeneratorGateway` | 随机字母数字（18/10 位）；`generateRecordId()` 默认返回 0（依赖 DB 自增） | `FlowIDGeneratorGatewayContext.getInstance().setFlowIDGeneratorGateway(...)` |
 | 2 | `WorkflowRepository.lockById` | default 空实现 | 持久化实现应使用数据库行锁（多实例部署） |
-| 3 | 当前登录用户 | — | `UserContext.getInstance().setCurrent(...)`（配合安全框架） |
+| 3 | `ScriptMetadataProvider` | `flow-engine-starter` 注册 `FlowScriptTypes.metadata()` | 自定义脚本类型时由集成方提供 |
+| 4 | 当前登录用户 | — | `UserContext.getInstance().setCurrent(...)`（配合安全框架） |
 | 4 | 默认脚本 | `DefaultScriptRegistry` | `ScriptRegistryContext.getInstance().setRegistry(...)` |
 | 5 | 事件事务分发 | `SpringDefaultEventHandler`（发布即分发） | `codingapi.framework.event.transaction.enable=true` → 事务提交后分发 |
 

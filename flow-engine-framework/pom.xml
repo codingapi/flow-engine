@@ -27,9 +27,15 @@
             <artifactId>commons-lang3</artifactId>
         </dependency>
 
+        <!-- 新一代脚本框架：仅引入纯能力模块，不引入 starter/infra（由 flow-engine-starter 负责装配） -->
         <dependency>
-            <groupId>com.codingapi.springboot</groupId>
-            <artifactId>springboot-starter-script</artifactId>
+            <groupId>com.codingapi.script</groupId>
+            <artifactId>springboot-script-annotation</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>com.codingapi.script</groupId>
+            <artifactId>springboot-script-framework</artifactId>
         </dependency>
 
     </dependencies>

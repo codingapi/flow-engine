@@ -1,5 +1,9 @@
 package com.codingapi.flow.strategy.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.script.node.TriggerScript;
 import com.codingapi.flow.session.FlowSession;
@@ -35,14 +39,16 @@ public class TriggerStrategy extends BaseStrategy {
     @Override
     public Map<String, Object> toMap() {
         Map<String, Object> map = super.toMap();
-        map.put("script", triggerScript.getScript());
+        map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                triggerScript.getScript(), "TriggerStrategy#script"));
         return map;
     }
 
     public static TriggerStrategy fromMap(Map<String, Object> map) {
         TriggerStrategy delayStrategy = IMapConvertor.fromMap(map, TriggerStrategy.class);
         if (delayStrategy == null) return null;
-        delayStrategy.triggerScript = new TriggerScript((String) map.get("script"));
+        delayStrategy.triggerScript = new TriggerScript(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.TRIGGER, map.get("script"), "TriggerStrategy#script"));
         return delayStrategy;
     }
 

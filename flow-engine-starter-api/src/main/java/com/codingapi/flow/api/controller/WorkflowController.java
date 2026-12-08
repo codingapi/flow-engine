@@ -17,6 +17,7 @@ import com.codingapi.flow.node.NodeType;
 import com.codingapi.flow.node.factory.NodeFactory;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.service.WorkflowService;
 import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
@@ -117,7 +118,7 @@ public class WorkflowController {
         Workflow workflow = WorkflowBuilder.builder()
                 .build(false);
         workflow.addDefaultNodesAndEdges();
-        JSONObject jsonObject = JSONObject.parseObject(workflow.toJson());
+        JSONObject jsonObject = JSONObject.parseObject(workflow.toDesignJson());
         return SingleResponse.of(jsonObject);
     }
 
@@ -150,7 +151,8 @@ public class WorkflowController {
 
     @PostMapping("/create-custom-action")
     public SingleResponse<Map<String,Object>> createCustomAction() {
-        return SingleResponse.of(CustomAction.defaultAction().toMap());
+        return SingleResponse.of(FlowScriptJsonContext.getInstance()
+                .withRef(() -> CustomAction.defaultAction().toMap()));
     }
 
 
@@ -161,11 +163,11 @@ public class WorkflowController {
         if (node instanceof IBlockNode blockNode) {
             blockNode.addDefaultBranch(2);
         }
-        return SingleResponse.of(node.toMap());
+        return SingleResponse.of(FlowScriptJsonContext.getInstance().withRef(node::toMap));
     }
 
     @PostMapping("/save")
-    public Response save(@RequestBody JSONObject request) {
+    public SingleResponse<JSONObject> save(@RequestBody JSONObject request) {
         IFlowOperator current = (IFlowOperator) UserContext.getInstance().current();
         if (current != null) {
             request.put("createdOperator", String.valueOf(current.getUserId()));
@@ -180,13 +182,15 @@ public class WorkflowController {
         } else {
             workflowService.saveWorkflow(workflow,true);
         }
-        return Response.buildSuccess();
+        // 保存后 key 已回填（新脚本也拿到了 key），把设计器视图（{key, content}）返回给前端，
+        // 避免前端继续持有空 key 导致下一次保存重复创建脚本行。
+        return SingleResponse.of(JSONObject.parseObject(workflow.toDesignJson()));
     }
 
     @GetMapping("/load")
     public SingleResponse<JSONObject> load(String id) {
         Workflow workflow = workflowService.getWorkflowById(id);
-        JSONObject jsonObject = JSONObject.parseObject(workflow.toJson());
+        JSONObject jsonObject = JSONObject.parseObject(workflow.toDesignJson());
         return SingleResponse.of(jsonObject);
     }
 

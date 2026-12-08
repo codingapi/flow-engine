@@ -940,7 +940,7 @@ class FlowSubProcessResetServiceTest {
                         .addStrategy(new SubProcessStrategy(
                                 FlowGroovyScriptFactory.createSubProcessScript(threeChildScript()).getKey(),
                                 true,
-                                SubProcessResultScript.defaultScript().getScript(),
+                                SubProcessResultScript.defaultScript().getScript().content(),
                                 false,
                                 true))
                         .build())
@@ -1176,7 +1176,7 @@ class FlowSubProcessResetServiceTest {
                         .addStrategy(new SubProcessStrategy(
                                 FlowGroovyScriptFactory.createSubProcessScript(script).getKey(),
                                 true,
-                                SubProcessResultScript.defaultScript().getScript(),
+                                SubProcessResultScript.defaultScript().getScript().content(),
                                 false,
                                 true))
                         .build())
@@ -1210,7 +1210,7 @@ class FlowSubProcessResetServiceTest {
                         .addStrategy(new SubProcessStrategy(
                                 FlowGroovyScriptFactory.createSubProcessScript(createScript()).getKey(),
                                 true,
-                                SubProcessResultScript.defaultScript().getScript(),
+                                SubProcessResultScript.defaultScript().getScript().content(),
                                 false,
                                 resettable))
                         .build())

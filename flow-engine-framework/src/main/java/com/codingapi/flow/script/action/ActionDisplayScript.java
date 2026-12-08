@@ -1,5 +1,10 @@
 package com.codingapi.flow.script.action;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.annotation.GroovyScript;
+import com.codingapi.script.annotation.ScriptMode;
+import com.codingapi.script.domain.ScriptKeyRef;
 import java.util.Map;
 
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
@@ -7,7 +12,6 @@ import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 
 import lombok.AllArgsConstructor;
@@ -17,8 +21,17 @@ import lombok.Getter;
 public class ActionDisplayScript {
 
     @Getter
-    @GroovyScript
-    private final String script;
+    @GroovyScript(type = FlowScriptTypes.ACTION_DISPLAY, mode = ScriptMode.REF)
+    private ScriptKeyRef script;
+
+    /**
+     * Legacy constructor: accepts a script key or historical inline content.
+     *
+     * @param script script key or inline content
+     */
+    public ActionDisplayScript(String script) {
+        this(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_DISPLAY, script, "ActionDisplayScript#script"));
+    }
 
     /**
      * 返回的动作类型的type
@@ -26,14 +39,13 @@ public class ActionDisplayScript {
     public boolean execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .invoke(FlowScriptTypes.ACTION_DISPLAY, script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**
      * 默认节点脚本
      */
     public static ActionDisplayScript defaultScript() {
-        return new ActionDisplayScript(ScriptRegistryContext.getInstance().getActionDisplayScript());
+        return new ActionDisplayScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getActionDisplayScript()));
     }
 }

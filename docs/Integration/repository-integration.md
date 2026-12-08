@@ -217,28 +217,20 @@ Spring Data 仓储接口位于 `jpa/` 包，全部继承外部 `FastRepository`�
 
 保存统一走 `FlowRecordSaveService.saveAll()`，单次调用按 `saveRecords → saveTodoMargeRecords → removeTodoMergeRecords` 顺序执行。
 
-## 5. 脚本持久化（业务方必须提供）
+## 5. 脚本持久化（由 `springboot-script-starter` 提供）
 
-来自外部 `springboot-starter-script` 的 SPI：
+流程定义的脚本字段是 `ScriptKeyRef`（key + content），落库 JSON 只写 key，正文统一存 `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`）。
 
-| SPI | 方法 | 注册方式 |
+| 事项 | 提供方 | 接入方式 |
 |---|---|---|
-| `GroovyScriptRepository` | `save / delete / get(String key)` | `GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(...)` |
-| `TempGroovyScriptRepository` | `get / save / delete / find(PageRequest)` | `TempGroovyScriptRepositoryContext.getInstance().setTempGroovyScriptRepository(...)` |
+| `t_script_key` 实体与 JDBC 仓储 | `springboot-script-starter` | 引入 starter 后自动装配并注册到 `ScriptKeyRefContext` |
+| 元数据（12 类脚本） | `flow-engine-starter` | `ScriptMetadataProvider` Bean 注册 `FlowScriptTypes.metadata()` |
+| key 规则 | `flow-engine-starter` | 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
+| REST | `springboot-script-starter` | `/api/script`；兼容 `/api/groovy-script/*` |
 
-参考实现（`flow-engine-example/.../repository/impl/`）：
+升级脚本见 [0.3.0-script-ref.sql](./sql/0.3.0-script-ref.sql)。旧 `t_groovy_script` / `t_groovy_script_temp` 保留只读，不删除；临时脚本迁移为 `READY`。
 
-```java
-@Repository
-public class GroovyScriptRepositoryImpl implements GroovyScriptRepository, InitializingBean {
-    private final GroovyScriptEntityRepository repository;
-    // ...
-    @Override
-    public void afterPropertiesSet() {
-        GroovyScriptRepositoryContext.getInstance().setGroovyScriptRepository(this);
-    }
-}
-```
+**不再需要**业务方实现 `GroovyScriptRepository` / `TempGroovyScriptRepository`。
 
 ## 6. 替换存储
 
@@ -258,4 +250,9 @@ RepositoryHolderContext.getInstance().register(
         subProcessRepository, flowReissueRepository);
 // 2. 注册操作人网关
 GatewayContext.getInstance().setFlowOperatorGateway(userGateway);
+// 3. 注册脚本仓储/元数据/key 生成器（无 starter 时）
+ScriptKeyRefContext.getInstance().register(scriptKeyRefRepository);
+FlowScriptTypes.ensureRegistered();
+ScriptKeyGeneratorContext.getInstance().setScriptKeyGenerator(
+        metaType -> FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey());
 ```

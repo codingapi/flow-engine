@@ -8,6 +8,7 @@ import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.repository.WorkflowRepository;
 import com.codingapi.flow.repository.WorkflowVersionRepository;
+import com.codingapi.flow.script.ref.FlowScriptRefs;
 import com.codingapi.flow.service.WorkflowGroovyScriptUtils;
 import com.codingapi.flow.transfer.strategy.WorkflowExportStrategy;
 import com.codingapi.flow.transfer.strategy.WorkflowImportStrategy;
@@ -128,7 +129,8 @@ public class WorkflowTransferService {
                     identity,
                     operator,
                     importTime,
-                    currentEnable));
+                    currentEnable,
+                    transferData.getGroovyScripts()));
         }
 
         List<WorkflowVersion> currentVersions = importedVersions.stream()
@@ -141,6 +143,7 @@ public class WorkflowTransferService {
         validateCurrentVersion(transferData, currentVersions.get(0));
 
         scriptTransferService.rebuildScripts(importedVersions, transferData.getGroovyScripts());
+        importedVersions.forEach(FlowScriptRefs::assertAllPersisted);
 
         if (mode == WorkflowImportMode.REPLACE) {
             removeReplacedVersions(identity.workId());
@@ -185,12 +188,13 @@ public class WorkflowTransferService {
                                               TargetIdentity identity,
                                               IFlowOperator operator,
                                               long importTime,
-                                              boolean currentEnable) {
+                                              boolean currentEnable,
+                                              Map<String, String> groovyScripts) {
         Map<String, Object> parsableData = new LinkedHashMap<>(versionData);
         parsableData.put("createdOperator", String.valueOf(operator.getUserId()));
         Workflow sourceWorkflow;
         try {
-            sourceWorkflow = Workflow.formJson(JSON.toJSONString(parsableData));
+            sourceWorkflow = Workflow.formJson(JSON.toJSONString(parsableData), groovyScripts);
         } catch (RuntimeException exception) {
             throw new WorkflowTransferException(
                     "workflow.transfer.version.parseError",

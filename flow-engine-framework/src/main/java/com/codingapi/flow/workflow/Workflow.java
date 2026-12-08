@@ -14,6 +14,9 @@ import com.codingapi.flow.node.nodes.EndNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.script.node.OperatorMatchScript;
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
 import com.codingapi.flow.script.request.GroovyWorkflowRequest;
 import com.codingapi.flow.strategy.node.FormFieldPermissionStrategy;
 import com.codingapi.flow.strategy.workflow.IWorkflowStrategy;
@@ -210,7 +213,9 @@ public class Workflow {
         if (form != null) {
             map.put("form", form.toMap());
         }
-        map.put("operatorCreateScript", operatorCreateScript.getScript());
+        map.put("operatorCreateScript", FlowScriptJsonContext.getInstance().toJsonValue(
+                operatorCreateScript != null ? operatorCreateScript.getScript() : null,
+                "Workflow#operatorCreateScript"));
         map.put("nodes", nodes.stream().map(IFlowNode::toMap).toList());
         map.put("createdTime", String.valueOf(createdTime));
         map.put("updatedTime", String.valueOf(updatedTime));
@@ -219,9 +224,35 @@ public class Workflow {
         return JSON.toJSONString(map);
     }
 
+    /**
+     * 转换为设计器 JSON：脚本槽位输出 {@code {key, content}}，其余结构与 {@link #toJson()} 一致。
+     * <p>
+     * 持久化（{@link #toJson()}）只写 key；设计器加载、新建流程/节点、导入导出需要正文时用本方法。
+     *
+     * @return 设计器 JSON
+     */
+    public String toDesignJson() {
+        return FlowScriptJsonContext.getInstance().withRef(this::toJson);
+    }
+
+
+    public static Workflow formJson(String json) {
+        return FlowScriptJsonContext.getInstance().withContents(null, () -> formJsonInternal(json));
+    }
+
+    /**
+     * 解析工作流 JSON，并用指定的 key → content 表补齐脚本正文（导入、运行时快照）。
+     *
+     * @param json     工作流 JSON
+     * @param contents key → content，可为 null
+     * @return 工作流对象
+     */
+    public static Workflow formJson(String json, Map<String, String> contents) {
+        return FlowScriptJsonContext.getInstance().withContents(contents, () -> formJsonInternal(json));
+    }
 
     @SuppressWarnings("unchecked")
-    public static Workflow formJson(String json) {
+    private static Workflow formJsonInternal(String json) {
         Map<String, Object> data = JSON.parseObject(json);
         long createOperator = Long.parseLong((String) data.get("createdOperator"));
 
@@ -234,7 +265,10 @@ public class Workflow {
         workflow.setUpdatedTime(Long.parseLong((String) data.get("updatedTime")));
         workflow.setCreatedOperator(GatewayContext.getInstance().getFlowOperator(createOperator));
         workflow.setForm(FlowForm.fromMap((Map<String, Object>) data.get("form")));
-        workflow.setOperatorCreateScript(new OperatorMatchScript((String) data.get("operatorCreateScript")));
+        ScriptKeyRef operatorCreateScript = FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.OPERATOR_MATCH, data.get("operatorCreateScript"),
+                        "Workflow#operatorCreateScript");
+        workflow.setOperatorCreateScript(new OperatorMatchScript(operatorCreateScript));
 
         List<Map<String, Object>> nodes = (List<Map<String, Object>>) data.get("nodes");
         if (nodes != null) {

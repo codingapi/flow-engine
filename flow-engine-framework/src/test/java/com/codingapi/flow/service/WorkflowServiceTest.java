@@ -20,13 +20,15 @@ import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
+import com.codingapi.script.context.ScriptKeyRefContext;
+import com.codingapi.script.domain.ScriptKeyRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -181,11 +183,15 @@ class WorkflowServiceTest {
         service.saveWorkflow(workflow);
 
         // then：脚本字段被替换为脚本key，且key可以取回原始脚本正文
-        String savedScriptKey = rejectAction.getScript().getScript();
+        ScriptKeyRef savedScript = rejectAction.getScript().getScript();
+        String savedScriptKey = savedScript.key();
+        assertNotNull(savedScriptKey);
         assertNotEquals(inlineScript, savedScriptKey);
         assertTrue(!savedScriptKey.contains("def run"), "保存后的脚本字段应为脚本key而不是脚本正文");
-        assertEquals(inlineScript,
-                GroovyScriptCacheContext.getInstance().getGroovyScript(savedScriptKey).getScript());
+        String savedContent = savedScript.content() != null
+                ? savedScript.content()
+                : ScriptKeyRefContext.getInstance().load(savedScriptKey).content();
+        assertEquals(inlineScript, savedContent);
     }
 
     private FlowForm formWithDescriptionField() {

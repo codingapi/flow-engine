@@ -1,5 +1,9 @@
 package com.codingapi.flow.action.actions;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
@@ -59,6 +63,10 @@ public class ReduceAuditAction extends BaseAction {
         action.setDisplay(ActionDisplay.defaultDisplay(DEFAULT_TITLE));
         action.setScript(null);
         return action;
+    }
+
+    public void setScriptRef(ScriptKeyRef ref) {
+        this.script = ref == null ? null : new OperatorLoadScript(ref);
     }
 
     public void setScript(String script) {
@@ -253,7 +261,9 @@ public class ReduceAuditAction extends BaseAction {
 
     public static ReduceAuditAction fromMap(Map<String, Object> data) {
         ReduceAuditAction action = BaseAction.fromMap(data, ReduceAuditAction.class);
-        action.setScript((String) data.get("script"));
+        Object script = data.get("script");
+        action.setScriptRef(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.OPERATOR_LOAD, script, "ReduceAuditAction#script"));
         return action;
     }
 
@@ -261,7 +271,7 @@ public class ReduceAuditAction extends BaseAction {
     public Map<String, Object> toMap() {
         Map<String, Object> data = super.toMap();
         if (script != null) {
-            data.put("script", script.getScript());
+            data.put("script", FlowScriptJsonContext.getInstance().toJsonValue(script.getScript(), "ReduceAuditAction#script"));
         }
         return data;
     }

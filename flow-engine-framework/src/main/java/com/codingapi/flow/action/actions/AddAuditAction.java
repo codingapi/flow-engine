@@ -1,5 +1,9 @@
 package com.codingapi.flow.action.actions;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
@@ -53,6 +57,10 @@ public class AddAuditAction extends BaseAction {
         action.setDisplay(ActionDisplay.defaultDisplay(DEFAULT_TITLE));
         action.setScript(null);
         return action;
+    }
+
+    public void setScriptRef(ScriptKeyRef ref) {
+        this.script = ref == null ? null : new OperatorLoadScript(ref);
     }
 
     public void setScript(String script) {
@@ -192,8 +200,9 @@ public class AddAuditAction extends BaseAction {
 
     public static AddAuditAction fromMap(Map<String, Object> data) {
         AddAuditAction action = BaseAction.fromMap(data, AddAuditAction.class);
-        String script = (String) data.get("script");
-        action.setScript(script);
+        Object script = data.get("script");
+        action.setScriptRef(FlowScriptJsonContext.getInstance()
+                .fromJson(FlowScriptTypes.OPERATOR_LOAD, script, "AddAuditAction#script"));
         Object maxOperatorCount = data.get("maxOperatorCount");
         if (maxOperatorCount != null) {
             action.setMaxOperatorCount(((Number) maxOperatorCount).intValue());
@@ -205,7 +214,7 @@ public class AddAuditAction extends BaseAction {
     public Map<String, Object> toMap() {
         Map<String, Object> data = super.toMap();
         if (script != null) {
-            data.put("script", script.getScript());
+            data.put("script", FlowScriptJsonContext.getInstance().toJsonValue(script.getScript(), "AddAuditAction#script"));
         }
         // 仅在非默认值（-1）时写出 maxOperatorCount，历史数据保持向后兼容
         if (maxOperatorCount != -1) {

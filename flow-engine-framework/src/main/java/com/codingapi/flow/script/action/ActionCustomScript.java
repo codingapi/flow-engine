@@ -1,12 +1,16 @@
 package com.codingapi.flow.script.action;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.annotation.GroovyScript;
+import com.codingapi.script.annotation.ScriptMode;
+import com.codingapi.script.domain.ScriptKeyRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.script.utils.GroovyScriptUtils;
 import com.codingapi.flow.session.FlowSession;
-import com.codingapi.springboot.script.annotation.GroovyScript;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -21,8 +25,17 @@ import java.util.Map;
 public class ActionCustomScript {
 
     @Getter
-    @GroovyScript
-    private final String script;
+    @GroovyScript(type = FlowScriptTypes.ACTION_CUSTOM, mode = ScriptMode.REF)
+    private ScriptKeyRef script;
+
+    /**
+     * Legacy constructor: accepts a script key or historical inline content.
+     *
+     * @param script script key or inline content
+     */
+    public ActionCustomScript(String script) {
+        this(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_CUSTOM, script, "ActionCustomScript#script"));
+    }
 
 
     /**
@@ -30,9 +43,7 @@ public class ActionCustomScript {
      */
     public String getTriggerType(){
         if(script!=null){
-            String scriptData = FlowScriptRuntimeContext.getInstance()
-                    .getGroovyScript(script)
-                    .getScript();
+            String scriptData = script.content();
 
             String returnData = GroovyScriptUtils.getReturnScript(scriptData);
             if(StringUtils.hasText(returnData)){
@@ -48,15 +59,14 @@ public class ActionCustomScript {
     public String execute(FlowSession session) {
         GroovyScriptRequest request = new GroovyScriptRequest(session);
         return FlowScriptRuntimeContext.getInstance()
-                .getGroovyScript(script)
-                .invoke(Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
+                .invoke(FlowScriptTypes.ACTION_CUSTOM, script, Map.of("$bind", new GroovyScriptBind(FlowScriptContext.getInstance())), request);
     }
 
     /**
      * 默认节点脚本
      */
     public static ActionCustomScript defaultScript() {
-        return new ActionCustomScript(ScriptRegistryContext.getInstance().getActionCustomScript());
+        return new ActionCustomScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getActionCustomScript()));
     }
 
 }

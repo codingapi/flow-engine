@@ -1,5 +1,9 @@
 package com.codingapi.flow.strategy.node;
 
+import com.codingapi.flow.script.ref.FlowScriptJsonContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.domain.ScriptKeyRef;
+
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.operator.IFlowOperator;
@@ -23,6 +27,7 @@ public class OperatorLoadStrategy extends BaseStrategy {
     /**
      * 审批人配置脚本
      */
+    @Getter
     private OperatorLoadScript operatorLoadScript;
 
     /**
@@ -190,7 +195,8 @@ public class OperatorLoadStrategy extends BaseStrategy {
         }
         // SCRIPT 模式存审批人脚本；INITIATOR/APPROVER 模式存可选人员范围脚本
         if (operatorLoadScript != null) {
-            map.put("script", operatorLoadScript.getScript());
+            map.put("script", FlowScriptJsonContext.getInstance().toJsonValue(
+                    operatorLoadScript.getScript(), "OperatorLoadStrategy#script"));
         }
         return map;
     }
@@ -211,12 +217,14 @@ public class OperatorLoadStrategy extends BaseStrategy {
             strategy.maxOperatorCount = ((Number) maxOperatorCount).intValue();
         }
         if (strategy.selectType == OperatorSelectType.SCRIPT) {
-            strategy.operatorLoadScript = new OperatorLoadScript((String) map.get("script"));
+            strategy.operatorLoadScript = new OperatorLoadScript(FlowScriptJsonContext.getInstance()
+                    .fromJson(FlowScriptTypes.OPERATOR_LOAD, map.get("script"), "OperatorLoadStrategy#script"));
         } else {
             // INITIATOR/APPROVER 模式：存在 script 时作为可选人员范围脚本，缺省表示不限范围
-            String script = (String) map.get("script");
+            Object script = map.get("script");
             if (script != null) {
-                strategy.operatorLoadScript = new OperatorLoadScript(script);
+                strategy.operatorLoadScript = new OperatorLoadScript(FlowScriptJsonContext.getInstance()
+                        .fromJson(FlowScriptTypes.OPERATOR_LOAD, script, "OperatorLoadStrategy#script"));
             }
         }
         return strategy;

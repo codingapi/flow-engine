@@ -265,4 +265,41 @@ public class FlowStateException extends FlowException {
                         + "Please check that the script is persisted (GroovyScriptRepository is registered) "
                         + "and that the workflow version referencing it is saved correctly", key));
     }
+
+    /**
+     * Script reference has no key at the persistence boundary
+     *
+     * @param owner slot description
+     * @return exception
+     */
+    public static FlowStateException scriptNotPersisted(String owner) {
+        return new FlowStateException("state.script.notPersisted",
+                String.format("Workflow script has no key at the persistence boundary: %s. "
+                        + "Persist the workflow with GroovyScriptBatchStore before serializing it", owner));
+    }
+
+    /**
+     * Script row exists but has no content to load into the business object
+     *
+     * @param key   script key
+     * @param owner slot description
+     * @return exception
+     */
+    public static FlowStateException scriptContentMissing(String key, String owner) {
+        return new FlowStateException("state.script.contentMissing",
+                String.format("Workflow script content missing: key=%s, slot=%s. "
+                        + "Refusing to overwrite the script row with empty content", key, owner));
+    }
+
+    /**
+     * The same script reference instance is shared by multiple slots
+     *
+     * @param owner slot description
+     * @return exception
+     */
+    public static FlowStateException scriptRefShared(String owner) {
+        return new FlowStateException("state.script.refShared",
+                String.format("The same ScriptKeyRef instance is shared by multiple workflow slots: %s. "
+                        + "Each slot must own its own reference", owner));
+    }
 }

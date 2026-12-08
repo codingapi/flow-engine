@@ -2,59 +2,84 @@ package com.codingapi.flow.script.runtime;
 
 import com.codingapi.flow.cache.FlowRuntimeScriptLocalCache;
 import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.springboot.script.GroovyScript;
-import com.codingapi.springboot.script.cache.GroovyScriptCacheContext;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.script.context.ScriptKeyRefContext;
+import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.script.executor.ScriptExecutor;
+import com.codingapi.script.executor.ScriptGateway;
+import lombok.Getter;
+
+import java.util.Map;
 
 /**
- * 流程运行时脚本代理。
+ * 流程运行时脚本代理：按「类型元数据 + 正文」执行，优先使用运行时快照。
  * <p>
- * 脚本统一获取入口，用于隔离流程设计阶段与运行时：
+ * 与旧实现的差别：
  * <ul>
- *     <li>运行态(线程缓存中存在当前运行时的脚本快照)：优先使用快照内容构造一个
- *     独立的脚本对象返回，不会修改全局缓存中的脚本对象，从而避免设计期修改污染在途流程。</li>
- *     <li>非运行态(无运行时快照)：直接返回全局脚本缓存中的脚本对象，代理逻辑不干预，
- *     行为与原有实现完全一致。</li>
+ *     <li>业务对象持 {@link ScriptKeyRef}，正文已经在手上；执行不再依赖全局脚本缓存里的
+ *     {@code GroovyScript} 大对象；</li>
+ *     <li>运行态优先使用 {@link FlowRuntimeScriptLocalCache} 中当前流程版本的快照正文，
+ *     设计期修改脚本不会污染在途流程；</li>
+ *     <li>方法名/返回类型/出入参来自 {@link FlowScriptTypes} 的元数据，不寄生在脚本行上。</li>
  * </ul>
- * 说明：脚本编译产物缓存以脚本内容的 SHA256 为键，因此使用同一脚本key执行快照内容
- * 时会按内容独立编译缓存，与设计期修改后的新内容互不串扰。
+ * 编译产物按正文 SHA256 缓存，快照正文与设计期正文各自独立编译，互不串扰。
  */
 public class FlowScriptRuntimeContext {
 
+    @Getter
     private final static FlowScriptRuntimeContext instance = new FlowScriptRuntimeContext();
 
-    public static FlowScriptRuntimeContext getInstance() {
-        return instance;
+    private volatile ScriptGateway gateway = new ScriptExecutor();
+
+    private FlowScriptRuntimeContext() {
     }
 
     /**
-     * 获取脚本对象。运行时优先使用快照内容，否则走全局脚本缓存。
+     * 替换执行器（单测或自定义编译缓存时使用）
      *
-     * @param key 脚本key
-     * @return 脚本对象
+     * @param gateway 脚本执行端口
      */
-    public GroovyScript getGroovyScript(String key) {
-        GroovyScript cached = GroovyScriptCacheContext.getInstance().getGroovyScript(key);
-        String snapshot = FlowRuntimeScriptLocalCache.getInstance().get(key);
-        if (cached == null && snapshot == null) {
-            // 全局缓存、临时缓存、持久化仓储与运行时快照均找不到脚本，
-            // 直接抛出明确异常，避免调用方在 invoke 处出现难以定位的空指针
-            throw FlowStateException.scriptNotFound(key);
+    public void setGateway(ScriptGateway gateway) {
+        if (gateway == null) {
+            throw new IllegalArgumentException("ScriptGateway cannot be null");
         }
-        if (snapshot == null) {
-            // 非运行态：不干预，返回全局缓存中的脚本对象
-            return cached;
+        this.gateway = gateway;
+    }
+
+    /**
+     * 执行脚本引用。
+     *
+     * @param metaType 脚本类型，取值见 {@link FlowScriptTypes}
+     * @param ref      脚本引用（可为 null，表示未配置脚本）
+     * @param binds    绑定对象
+     * @param args     主函数参数
+     * @param <T>      返回类型
+     * @return 脚本返回值；ref 为 null 时返回 null
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T invoke(String metaType, ScriptKeyRef ref, Map<String, Object> binds, Object... args) {
+        if (ref == null) {
+            return null;
         }
-        // 运行态：使用运行时快照内容构造独立脚本对象，不修改全局缓存对象
-        GroovyScript.Builder builder = GroovyScript.builder(key)
-                .script(snapshot)
-                .method(cached != null && cached.getMethod() != null ? cached.getMethod() : "run");
-        if (cached != null) {
-            builder.returnType(cached.getReturnType())
-                    .typeOne(cached.getTypeOne())
-                    .typeTwo(cached.getTypeTwo())
-                    .binds(cached.getBinds())
-                    .requests(cached.getRequests());
+        FlowScriptTypes.ensureRegistered();
+        String key = ref.key();
+        String content = key == null ? null : FlowRuntimeScriptLocalCache.getInstance().get(key);
+        if (isBlank(content)) {
+            content = ref.content();
         }
-        return builder.build();
+        if (isBlank(content) && key != null) {
+            ScriptKeyRef loaded = ScriptKeyRefContext.getInstance().load(key);
+            if (loaded != null) {
+                content = loaded.content();
+            }
+        }
+        if (isBlank(content)) {
+            throw FlowStateException.scriptNotFound(key == null ? "(script without key)" : key);
+        }
+        return gateway.invoke(metaType, content, binds, args);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
