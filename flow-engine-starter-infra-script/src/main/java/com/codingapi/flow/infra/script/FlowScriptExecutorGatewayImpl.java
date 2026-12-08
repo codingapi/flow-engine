@@ -1,6 +1,6 @@
 package com.codingapi.flow.infra.script;
 
-import com.codingapi.flow.script.gateway.FlowScriptExecutorGateway;
+import com.codingapi.flow.gateway.FlowScriptExecutorGateway;
 import com.codingapi.script.executor.ScriptExecutor;
 
 import java.util.Map;

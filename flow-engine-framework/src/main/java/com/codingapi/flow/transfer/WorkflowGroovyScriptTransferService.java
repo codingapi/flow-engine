@@ -3,7 +3,7 @@ package com.codingapi.flow.transfer;
 import com.codingapi.flow.exception.WorkflowTransferException;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptRefScanner;
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
 import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import java.util.ArrayList;

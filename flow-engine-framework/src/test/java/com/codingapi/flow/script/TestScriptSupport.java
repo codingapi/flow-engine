@@ -1,10 +1,10 @@
 package com.codingapi.flow.script;
 
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
-import com.codingapi.flow.script.gateway.FlowScriptExecutorGateway;
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
-import com.codingapi.flow.script.gateway.FlowScriptRecord;
-import com.codingapi.flow.script.gateway.FlowScriptRepositoryGateway;
+import com.codingapi.flow.gateway.FlowScriptExecutorGateway;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
+import com.codingapi.flow.gateway.FlowScriptRecord;
+import com.codingapi.flow.gateway.FlowScriptRepositoryGateway;
 import com.codingapi.flow.script.ref.FlowScriptMetadata;
 import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.ref.FlowScriptTypes;

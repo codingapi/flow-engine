@@ -2,7 +2,7 @@ package com.codingapi.flow.script.runtime;
 
 import com.codingapi.flow.cache.FlowRuntimeScriptLocalCache;
 import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
 import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import lombok.Getter;

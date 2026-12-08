@@ -1,4 +1,7 @@
-package com.codingapi.flow.script.gateway;
+package com.codingapi.flow.context;
+
+import com.codingapi.flow.gateway.FlowScriptExecutorGateway;
+import com.codingapi.flow.gateway.FlowScriptRepositoryGateway;
 
 /**
  * 脚本 Gateway 注册上下文。

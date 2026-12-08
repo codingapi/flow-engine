@@ -1,6 +1,6 @@
 package com.codingapi.flow.infra.script;
 
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.context.ScriptKeyGeneratorContext;
 import com.codingapi.script.context.ScriptMetadataContext;

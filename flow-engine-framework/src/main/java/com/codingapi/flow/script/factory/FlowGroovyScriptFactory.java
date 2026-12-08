@@ -1,7 +1,7 @@
 package com.codingapi.flow.script.factory;
 
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
 import com.codingapi.flow.script.ref.FlowScriptRef;
 
 /**

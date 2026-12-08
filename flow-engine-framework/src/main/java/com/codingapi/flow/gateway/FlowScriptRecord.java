@@ -1,4 +1,4 @@
-package com.codingapi.flow.script.gateway;
+package com.codingapi.flow.gateway;
 
 import com.codingapi.flow.script.ref.FlowScriptRef;
 

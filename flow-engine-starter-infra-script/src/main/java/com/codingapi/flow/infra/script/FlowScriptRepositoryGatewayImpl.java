@@ -1,7 +1,7 @@
 package com.codingapi.flow.infra.script;
 
-import com.codingapi.flow.script.gateway.FlowScriptRecord;
-import com.codingapi.flow.script.gateway.FlowScriptRepositoryGateway;
+import com.codingapi.flow.gateway.FlowScriptRecord;
+import com.codingapi.flow.gateway.FlowScriptRepositoryGateway;
 import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.script.context.ScriptKeyRefContext;
 import com.codingapi.script.domain.ScriptKeyRef;

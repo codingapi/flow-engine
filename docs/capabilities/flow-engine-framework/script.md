@@ -63,9 +63,9 @@ content_hash: 42b4c00cdcb8aac4c1695f7d503b1ec953ab4ea3b3f92067e2312c31ea9d4a69
 | `FlowScriptJsonContext` | key/ref 换算；`fromJson` 失败语义；内联正文判定 | `flow-engine-framework/.../script/ref/FlowScriptJsonContext.java` |
 | `FlowScriptRefs` | 保存、版本复制、删除、快照、持久化断言、草稿物化 | `flow-engine-framework/.../script/ref/FlowScriptRefs.java` |
 | `FlowScriptRefScanner` | 对象图槽位扫描（含 owner，不依赖脚本库扫描器） | `flow-engine-framework/.../script/ref/FlowScriptRefScanner.java` |
-| `FlowScriptExecutorGateway` | 执行端口 | `flow-engine-framework/.../script/gateway/FlowScriptExecutorGateway.java` |
-| `FlowScriptRepositoryGateway` | 存储端口（load/save/saveAll/saveDraft/delete/metaTypeOf） | `flow-engine-framework/.../script/gateway/FlowScriptRepositoryGateway.java` |
-| `FlowScriptGatewayContext` | Gateway 注册上下文，未注册 fail-fast | `flow-engine-framework/.../script/gateway/FlowScriptGatewayContext.java` |
+| `FlowScriptExecutorGateway` | 执行端口 | `flow-engine-framework/.../gateway/FlowScriptExecutorGateway.java` |
+| `FlowScriptRepositoryGateway` | 存储端口（load/save/saveAll/saveDraft/delete/metaTypeOf） | `flow-engine-framework/.../gateway/FlowScriptRepositoryGateway.java` |
+| `FlowScriptGatewayContext` | Gateway 注册上下文（`com.codingapi.flow.context`），未注册 fail-fast | `flow-engine-framework/.../context/FlowScriptGatewayContext.java` |
 | `FlowScriptRuntimeContext` | 运行时执行代理（快照优先） | `flow-engine-framework/.../script/runtime/FlowScriptRuntimeContext.java` |
 | `IScriptRegistry` / `DefaultScriptRegistry` | 默认脚本正文（不是 key） | `flow-engine-framework/.../script/registry/` |
 

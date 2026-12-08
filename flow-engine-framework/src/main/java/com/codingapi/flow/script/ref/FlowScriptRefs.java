@@ -1,8 +1,8 @@
 package com.codingapi.flow.script.ref;
 
 import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
-import com.codingapi.flow.script.gateway.FlowScriptRecord;
+import com.codingapi.flow.context.FlowScriptGatewayContext;
+import com.codingapi.flow.gateway.FlowScriptRecord;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * 流程对象图的脚本生命周期入口（保存 / 版本复制 / 删除 / 快照）。
  * <p>
- * 与 {@link com.codingapi.flow.script.gateway.FlowScriptRepositoryGateway} 的分工：
+ * 与 {@link com.codingapi.flow.gateway.FlowScriptRepositoryGateway} 的分工：
  * <ul>
  *     <li>RepositoryGateway 负责「脚本记录 → t_script_key」的批量读写，实现在 infra-script；</li>
  *     <li>本类负责流程侧的三个前置条件：<b>已有 key 必须带正文</b>（否则保存会按空串覆盖）、
