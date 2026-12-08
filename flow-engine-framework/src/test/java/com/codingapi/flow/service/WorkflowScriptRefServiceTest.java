@@ -1,5 +1,6 @@
 package com.codingapi.flow.service;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.codingapi.flow.action.actions.PassAction;
 import com.codingapi.flow.action.actions.RejectAction;
 import com.codingapi.flow.builder.ActionBuilder;
@@ -19,8 +20,7 @@ import com.codingapi.flow.user.User;
 import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -51,10 +51,10 @@ class WorkflowScriptRefServiceTest {
 
         factory.workflowService.saveWorkflow(workflow);
 
-        ScriptKeyRef ref = rejectAction.getScript().getScript();
+        FlowScriptRef ref = rejectAction.getScript().getScript();
         assertNotNull(ref.key(), "保存后脚本必须有 key");
         assertFalse(ref.key().contains("def run"), "流程定义里只能写 key");
-        assertEquals(INLINE_SCRIPT, ScriptKeyRefContext.getInstance().load(ref.key()).content());
+        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(ref.key()).content());
 
         String persistenceJson = workflow.toJson();
         assertTrue(persistenceJson.contains("\"" + ref.key() + "\""), "持久化 JSON 应包含脚本 key");
@@ -79,9 +79,9 @@ class WorkflowScriptRefServiceTest {
         String secondKey = rejectAction.getScript().getScript().key();
 
         assertNotEquals(firstKey, secondKey, "每次保存应换新 key（版本隔离）");
-        assertEquals(INLINE_SCRIPT, ScriptKeyRefContext.getInstance().load(firstKey).content(),
+        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(firstKey).content(),
                 "旧版本仍引用旧 key，正文不能被删除");
-        assertEquals(INLINE_SCRIPT, ScriptKeyRefContext.getInstance().load(secondKey).content());
+        assertEquals(INLINE_SCRIPT, TestScriptSupport.repository().load(secondKey).content());
     }
 
     @Test
@@ -105,8 +105,8 @@ class WorkflowScriptRefServiceTest {
         assertNotNull(titleKey);
 
         WorkflowRuntime runtime = new WorkflowRuntime(workflow);
-        ScriptKeyRefContext.getInstance().save(FlowScriptTypes.NODE_TITLE,
-                ScriptKeyRef.of(titleKey, "def run(request){ return '设计期新标题' }"));
+        TestScriptSupport.repository().save(FlowScriptTypes.NODE_TITLE,
+                FlowScriptRef.of(titleKey, "def run(request){ return '设计期新标题' }"));
 
         Workflow runtimeWorkflow = runtime.toWorkflow();
         ApprovalNode runtimeNode = (ApprovalNode) runtimeWorkflow.getFlowNode(approvalNode.getId());

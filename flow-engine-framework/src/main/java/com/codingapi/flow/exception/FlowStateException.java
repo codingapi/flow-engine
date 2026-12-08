@@ -299,7 +299,7 @@ public class FlowStateException extends FlowException {
      */
     public static FlowStateException scriptRefShared(String owner) {
         return new FlowStateException("state.script.refShared",
-                String.format("The same ScriptKeyRef instance is shared by multiple workflow slots: %s. "
+                String.format("The same FlowScriptRef instance is shared by multiple workflow slots: %s. "
                         + "Each slot must own its own reference", owner));
     }
 }

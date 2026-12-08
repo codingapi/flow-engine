@@ -39,6 +39,16 @@ jobs:
       - name: Install springboot-script
         run: mvn -q -f .ci/springboot-script/pom.xml install -DskipTests
 
+      # issue #326：framework 只允许依赖脚本 annotation，执行/存储必须经 Gateway 下沉到 infra-script。
+      - name: Check framework dependency boundary
+        run: |
+          TREE=$(./mvnw -q -pl flow-engine-framework dependency:tree -Dscope=compile 2>/dev/null)
+          if echo "$TREE" | grep -E "springboot-script-(framework|infra|starter)"; then
+            echo "flow-engine-framework must not depend on script execution/storage modules"
+            exit 1
+          fi
+          echo "framework script dependency boundary OK"
+
       - name: Compile
         run: ./mvnw clean compile -P travis
 

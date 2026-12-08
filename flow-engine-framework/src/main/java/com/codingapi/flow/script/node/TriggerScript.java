@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
@@ -24,7 +24,7 @@ public class TriggerScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.TRIGGER, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -42,6 +42,6 @@ public class TriggerScript {
     }
 
     public static TriggerScript defaultScript() {
-        return new TriggerScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getTriggerScript()));
+        return new TriggerScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.TRIGGER, ScriptRegistryContext.getInstance().getTriggerScript(), "TriggerScript#default"));
     }
 }

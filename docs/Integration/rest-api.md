@@ -67,9 +67,9 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | 方法 | 路径 | 请求体/参数 | 响应 | 说明 |
 |---|---|---|---|---|
 | GET | `/api/cmd/workflow/meta` | query `id`（workCode） | `SingleResponse<WorkflowMeta>` | 流程元数据（子流程配置下拉使用） |
-| GET | `/api/cmd/workflow/load` | query `id` | `SingleResponse<JSONObject>` | 加载设计器 JSON（脚本字段为 `{key, content}`） |
-| POST | `/api/cmd/workflow/save` | `JSONObject`（设计器 JSON） | `SingleResponse<JSONObject>` | 保存流程（带 `versionName` 时创建版本），返回回填脚本 key 后的设计器 JSON |
-| POST | `/api/cmd/workflow/create` | — | `SingleResponse<JSONObject>` | 创建空流程（开始+结束节点，脚本字段为 `{key, content}`） |
+| GET | `/api/cmd/workflow/load` | query `id`、`scriptView=KEY|REF`（默认 KEY） | `SingleResponse<JSONObject>` | 加载流程 JSON；REF 返回 `{key, content}`，KEY 兼容旧前端 |
+| POST | `/api/cmd/workflow/save` | `JSONObject`（设计器 JSON）、query `scriptView=KEY|REF` | `SingleResponse<JSONObject>` | 保存流程（带 `versionName` 时创建版本），按视图返回回填 key 后的 JSON |
+| POST | `/api/cmd/workflow/create` | query `scriptView=KEY|REF`（默认 KEY） | `SingleResponse<JSONObject>` | 创建空流程；REF 返回 `{key, content}`，KEY 为默认脚本物化 draft 后的 key |
 | POST | `/api/cmd/workflow/import` | `{ "file": "<flow json>" }` | `SingleResponse<String>` | 导入流程，返回 workId |
 | GET | `/api/cmd/workflow/export` | query `id` | 文件下载 | 导出流程 JSON |
 | POST | `/api/cmd/workflow/remove` | `IdRequest` | `Response` | 删除流程 |
@@ -77,8 +77,8 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | POST | `/api/cmd/workflow/changeVersion` | `IdRequest`（versionId） | `Response` | 切换当前版本 |
 | POST | `/api/cmd/workflow/deleteVersion` | `IdRequest`（versionId） | `Response` | 删除版本 |
 | POST | `/api/cmd/workflow/updateVersionName` | `WorkflowUpdateVersionNameRequest` | `Response` | 更新版本名 |
-| POST | `/api/cmd/workflow/create-node` | `NodeCreateRequest{ type }` | `SingleResponse<Map>` | 创建设计器节点（块节点自动带 2 个分支，脚本字段为 `{key, content}`） |
-| POST | `/api/cmd/workflow/create-custom-action` | — | `SingleResponse<Map>` | 创建自定义动作默认配置 |
+| POST | `/api/cmd/workflow/create-node` | `NodeCreateRequest{ type }`、query `scriptView=KEY|REF` | `SingleResponse<Map>` | 创建设计器节点；REF 返回 `{key, content}`，KEY 物化默认脚本 draft |
+| POST | `/api/cmd/workflow/create-custom-action` | query `scriptView=KEY|REF` | `SingleResponse<Map>` | 创建自定义动作默认配置；视图语义同上 |
 | POST | `/api/cmd/workflow/mock` | — | `SingleResponse<String>` | 创建 Mock 沙箱，返回 mockKey（需流程管理员） |
 | POST | `/api/cmd/workflow/cleanMock` | `IdRequest` | `Response` | 清理 Mock 沙箱 |
 | GET | `/api/cmd/workflow/exists` | query `code` | `SingleResponse<Boolean>` | 判断流程编码是否存在 |

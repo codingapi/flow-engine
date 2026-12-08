@@ -4,8 +4,7 @@ import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.script.TestScriptSupport;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -23,21 +22,21 @@ class FlowScriptRefsTest {
 
     static class Graph {
         @GroovyScript(type = FlowScriptTypes.CONDITION, mode = ScriptMode.REF)
-        private ScriptKeyRef script;
+        private FlowScriptRef script;
 
-        Graph(ScriptKeyRef script) {
+        Graph(FlowScriptRef script) {
             this.script = script;
         }
     }
 
     static class TwoSlotGraph {
         @GroovyScript(type = FlowScriptTypes.CONDITION, mode = ScriptMode.REF)
-        private ScriptKeyRef first;
+        private FlowScriptRef first;
 
         @GroovyScript(type = FlowScriptTypes.ROUTER, mode = ScriptMode.REF)
-        private ScriptKeyRef second;
+        private FlowScriptRef second;
 
-        TwoSlotGraph(ScriptKeyRef first, ScriptKeyRef second) {
+        TwoSlotGraph(FlowScriptRef first, FlowScriptRef second) {
             this.first = first;
             this.second = second;
         }
@@ -46,35 +45,35 @@ class FlowScriptRefsTest {
     @Test
     void should_save_new_script_and_bind_18_digit_key() {
         TestScriptSupport.ensure();
-        Graph graph = new Graph(ScriptKeyRef.of("def run(request){return true}"));
+        Graph graph = new Graph(FlowScriptRef.of("def run(request){return true}"));
 
         FlowScriptRefs.save(graph);
 
         assertNotNull(graph.script.key());
         assertTrue(graph.script.key().matches("[A-Za-z0-9]{18}"), "流程脚本 key 必须保持 18 位字符");
         assertEquals("def run(request){return true}",
-                ScriptKeyRefContext.getInstance().load(graph.script.key()).content());
+                TestScriptSupport.repository().load(graph.script.key()).content());
     }
 
     @Test
     void should_fill_content_for_key_only_ref_instead_of_wiping_it() {
         TestScriptSupport.ensure();
-        ScriptKeyRef saved = ScriptKeyRefContext.getInstance()
-                .save(FlowScriptTypes.CONDITION, ScriptKeyRef.of("def run(request){return 'keep'}"));
+        FlowScriptRef saved = TestScriptSupport.repository()
+                .save(FlowScriptTypes.CONDITION, FlowScriptRef.of("def run(request){return 'keep'}"));
 
-        Graph graph = new Graph(ScriptKeyRef.of(saved.key(), null));
+        Graph graph = new Graph(FlowScriptRef.of(saved.key(), null));
 
         FlowScriptRefs.save(graph);
 
         assertEquals("def run(request){return 'keep'}",
-                ScriptKeyRefContext.getInstance().load(saved.key()).content());
+                TestScriptSupport.repository().load(saved.key()).content());
     }
 
     @Test
     void should_fail_fast_when_existing_key_content_missing() {
         TestScriptSupport.ensure();
         String missing = "missing-save-" + System.nanoTime();
-        Graph graph = new Graph(ScriptKeyRef.of(missing, null));
+        Graph graph = new Graph(FlowScriptRef.of(missing, null));
 
         FlowStateException exception = assertThrows(FlowStateException.class,
                 () -> FlowScriptRefs.save(graph));
@@ -84,7 +83,7 @@ class FlowScriptRefsTest {
     @Test
     void should_reject_shared_ref_instance() {
         TestScriptSupport.ensure();
-        ScriptKeyRef shared = ScriptKeyRef.of("def run(request){return true}");
+        FlowScriptRef shared = FlowScriptRef.of("def run(request){return true}");
         TwoSlotGraph graph = new TwoSlotGraph(shared, shared);
 
         assertThrows(FlowStateException.class, () -> FlowScriptRefs.save(graph));
@@ -93,7 +92,7 @@ class FlowScriptRefsTest {
     @Test
     void should_copy_for_new_version_with_new_keys_and_keep_old_rows() {
         TestScriptSupport.ensure();
-        Graph graph = new Graph(ScriptKeyRef.of("def run(request){return 'v1'}"));
+        Graph graph = new Graph(FlowScriptRef.of("def run(request){return 'v1'}"));
         FlowScriptRefs.save(graph);
         String oldKey = graph.script.key();
 
@@ -103,15 +102,29 @@ class FlowScriptRefsTest {
         assertNotNull(graph.script.key());
         assertNotEquals(oldKey, graph.script.key(), "新版本必须换新 key");
         assertEquals("def run(request){return 'v1'}",
-                ScriptKeyRefContext.getInstance().load(oldKey).content(), "旧版本脚本行必须保留");
+                TestScriptSupport.repository().load(oldKey).content(), "旧版本脚本行必须保留");
         assertEquals("def run(request){return 'v1'}",
-                ScriptKeyRefContext.getInstance().load(graph.script.key()).content());
+                TestScriptSupport.repository().load(graph.script.key()).content());
+    }
+
+    @Test
+    void should_materialize_drafts_for_key_view() {
+        TestScriptSupport.ensure();
+        Graph graph = new Graph(FlowScriptRef.of("def run(request){return true}"));
+
+        int materialized = FlowScriptRefs.materializeDrafts(graph);
+
+        assertEquals(1, materialized);
+        assertNotNull(graph.script.key());
+        assertEquals("def run(request){return true}",
+                TestScriptSupport.repository().load(graph.script.key()).content());
+        assertEquals(0, FlowScriptRefs.materializeDrafts(graph), "已有 key 的脚本不重复物化");
     }
 
     @Test
     void should_collect_snapshot_and_keys() {
         TestScriptSupport.ensure();
-        Graph graph = new Graph(ScriptKeyRef.of("def run(request){return 1}"));
+        Graph graph = new Graph(FlowScriptRef.of("def run(request){return 1}"));
         FlowScriptRefs.save(graph);
 
         Map<String, String> snapshot = FlowScriptRefs.snapshot(graph);

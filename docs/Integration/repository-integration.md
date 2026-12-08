@@ -1,6 +1,6 @@
 # 仓储抽象与持久化
 
-引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra` 提供 JPA 实现；业务方也可以自行实现仓储接口替换存储。
+引擎核心（`flow-engine-framework`）与 Spring 无关，所有存储/服务访问统一经过 `IRepositoryHolder` 抽象。持久化层由 `flow-engine-starter-infra-db` 提供 JPA 实现；业务方也可以自行实现仓储接口替换存储。
 
 ## 1. 资源持有者抽象：`IRepositoryHolder`
 
@@ -162,7 +162,7 @@ public interface FlowReissueRepository {
 }
 ```
 
-## 3. JPA 实现（`flow-engine-starter-infra`）
+## 3. JPA 实现（`flow-engine-starter-infra-db`）
 
 ### 3.1 自动装配
 
@@ -228,13 +228,13 @@ Spring Data 仓储接口位于 `jpa/` 包，全部继承外部 `FastRepository`�
 | key 规则 | `flow-engine-starter` | 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
 | REST | `springboot-script-starter` | `/api/script`；兼容 `/api/groovy-script/*` |
 
-升级脚本见 [0.3.0-script-ref.sql](./sql/0.3.0-script-ref.sql)。旧 `t_groovy_script` / `t_groovy_script_temp` 保留只读，不删除；临时脚本迁移为 `READY`。
+升级脚本见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)。旧 `t_groovy_script` / `t_groovy_script_temp` 保留只读，不删除；临时脚本迁移为 `READY`。
 
 **不再需要**业务方实现 `GroovyScriptRepository` / `TempGroovyScriptRepository`。
 
 ## 6. 替换存储
 
-- **引入 `flow-engine-starter-infra`**：开箱即用（推荐）。
+- **引入 `flow-engine-starter-infra-db` + `flow-engine-starter-infra-script`**：开箱即用（`flow-engine-starter` 已聚合两者，推荐直接引入 starter）。
 - **不引入 infra**：自行实现 12 个有 JPA 实现的仓储接口 + `NodeViewJavaScriptRepository`（共 13 个）为 Spring Bean 即可。starter 的 `RepositoryHolderContextRegister` 会自动注入。framework 测试包（`src/test/java/com/codingapi/flow/repository/`）提供了一套内存实现可作参考。
 
 ## 7. 离线/最小装配（脱离 Spring）
@@ -250,9 +250,8 @@ RepositoryHolderContext.getInstance().register(
         subProcessRepository, flowReissueRepository);
 // 2. 注册操作人网关
 GatewayContext.getInstance().setFlowOperatorGateway(userGateway);
-// 3. 注册脚本仓储/元数据/key 生成器（无 starter 时）
-ScriptKeyRefContext.getInstance().register(scriptKeyRefRepository);
-FlowScriptTypes.ensureRegistered();
-ScriptKeyGeneratorContext.getInstance().setScriptKeyGenerator(
-        metaType -> FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey());
+// 3. 注册脚本 Gateway（无 starter 时）
+FlowScriptGatewayContext.getInstance().register(executorGateway, repositoryGateway);
+// executorGateway：FlowScriptExecutorGateway 实现
+// repositoryGateway：FlowScriptRepositoryGateway 实现（infra-script 或自定义）
 ```

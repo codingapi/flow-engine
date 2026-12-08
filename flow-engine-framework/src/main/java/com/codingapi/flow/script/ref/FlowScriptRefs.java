@@ -1,8 +1,8 @@
 package com.codingapi.flow.script.ref;
 
 import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.script.domain.ScriptKeyRef;
-import com.codingapi.script.store.GroovyScriptBatchStore;
+import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.script.gateway.FlowScriptRecord;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,10 +16,10 @@ import java.util.Set;
 /**
  * 流程对象图的脚本生命周期入口（保存 / 版本复制 / 删除 / 快照）。
  * <p>
- * 与 {@link GroovyScriptBatchStore} 的分工：
+ * 与 {@link com.codingapi.flow.script.gateway.FlowScriptRepositoryGateway} 的分工：
  * <ul>
- *     <li>BatchStore 负责「对象图 → t_script_key」的批量读写；</li>
- *     <li>本类负责流程侧的三个前置条件：<b>已有 key 必须带正文</b>（否则 BatchStore 会按空串覆盖）、
+ *     <li>RepositoryGateway 负责「脚本记录 → t_script_key」的批量读写，实现在 infra-script；</li>
+ *     <li>本类负责流程侧的三个前置条件：<b>已有 key 必须带正文</b>（否则保存会按空串覆盖）、
  *     <b>禁止同一 ref 实例跨槽位共享</b>、<b>新版本换新 key</b>。</li>
  * </ul>
  * 所有方法都使用调用方事务；流程定义的落库与脚本写入必须在同一事务内。
@@ -41,26 +41,58 @@ public final class FlowScriptRefs {
         List<FlowScriptRefScanner.Slot> slots = FlowScriptRefScanner.scan(root);
         assertNotShared(slots);
         for (FlowScriptRefScanner.Slot slot : slots) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref == null || ref.key() == null) {
                 continue;
             }
             if (isBlank(ref.content())) {
                 String content = FlowScriptJsonContext.getInstance().resolveContent(ref.key(), slot.describe());
-                slot.write(ScriptKeyRef.of(ref.key(), content));
+                slot.write(FlowScriptRef.of(ref.key(), content));
             }
         }
-        // 流程图的嵌套层级（条件/并行分支的 blocks）可能超过上游扫描器的深度上限，
-        // 因此把「持有 ScriptKeyRef 的槽位对象」拍平成 owner 列表再批量保存：
-        // 每个 owner 的脚本字段都在第 1 层，不会因深度被漏掉。
-        List<Object> owners = new ArrayList<>();
-        Set<Object> seenOwners = Collections.newSetFromMap(new IdentityHashMap<>());
+        // 扫描器直接产出扁平化的脚本记录，不经过上游扫描器的对象图深度限制。
+        List<FlowScriptRecord> records = new ArrayList<>();
+        Map<String, String> keyContents = new LinkedHashMap<>();
         for (FlowScriptRefScanner.Slot slot : slots) {
-            if (seenOwners.add(slot.owner())) {
-                owners.add(slot.owner());
+            FlowScriptRef ref = slot.ref();
+            if (ref == null) {
+                continue;
             }
+            if (ref.key() != null) {
+                String previous = keyContents.putIfAbsent(ref.key(), ref.content());
+                if (previous != null && !previous.equals(ref.content())) {
+                    throw FlowStateException.scriptRefShared(slot.describe());
+                }
+            }
+            records.add(new FlowScriptRecord(slot.metaType(), ref));
         }
-        GroovyScriptBatchStore.on(owners).save();
+        FlowScriptGatewayContext.getInstance().repository().saveAll(records);
+    }
+
+    /**
+     * 为 KEY 视图物化草稿：把无 key 的脚本保存为 DRAFT 并回填 key。
+     * <p>
+     * 只用于 0.4.0 的旧前端兼容窗口（`scriptView=KEY`）：旧前端按 key 读取/保存脚本，
+     * 新流程/新节点的默认脚本必须先有 key。REF 视图不调用本方法。
+     *
+     * @param root 对象图根节点
+     * @return 物化的脚本数量
+     */
+    public static int materializeDrafts(Object root) {
+        List<FlowScriptRefScanner.Slot> slots = FlowScriptRefScanner.scan(root);
+        assertNotShared(slots);
+        int count = 0;
+        for (FlowScriptRefScanner.Slot slot : slots) {
+            FlowScriptRef ref = slot.ref();
+            if (ref == null || ref.key() != null) {
+                continue;
+            }
+            FlowScriptRef saved = FlowScriptGatewayContext.getInstance().repository()
+                    .saveDraft(slot.metaType(), ref);
+            slot.write(saved);
+            count++;
+        }
+        return count;
     }
 
     /**
@@ -77,14 +109,14 @@ public final class FlowScriptRefs {
         assertNotShared(slots);
         int copied = 0;
         for (FlowScriptRefScanner.Slot slot : slots) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref == null || ref.key() == null) {
                 continue;
             }
             String content = isBlank(ref.content())
                     ? FlowScriptJsonContext.getInstance().resolveContent(ref.key(), slot.describe())
                     : ref.content();
-            slot.write(ScriptKeyRef.of(content));
+            slot.write(FlowScriptRef.of(content));
             copied++;
         }
         save(root);
@@ -98,7 +130,7 @@ public final class FlowScriptRefs {
      * @return 删除数量
      */
     public static int delete(Object root) {
-        return GroovyScriptBatchStore.deleteByKeys(keys(root));
+        return FlowScriptGatewayContext.getInstance().repository().deleteByKeys(keys(root));
     }
 
     /**
@@ -113,7 +145,7 @@ public final class FlowScriptRefs {
         List<FlowScriptRefScanner.Slot> slots = FlowScriptRefScanner.scan(root);
         Map<String, String> scripts = new LinkedHashMap<>();
         for (FlowScriptRefScanner.Slot slot : slots) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref == null || ref.key() == null) {
                 continue;
             }
@@ -135,7 +167,7 @@ public final class FlowScriptRefs {
      */
     public static void assertAllPersisted(Object root) {
         for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(root)) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref != null && (ref.key() == null || ref.key().isBlank())) {
                 throw FlowStateException.scriptNotPersisted(slot.describe());
             }
@@ -163,7 +195,7 @@ public final class FlowScriptRefs {
     public static Set<String> keys(Object root) {
         Set<String> keys = new LinkedHashSet<>();
         for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(root)) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref != null && ref.key() != null && !ref.key().isBlank()) {
                 keys.add(ref.key());
             }
@@ -172,9 +204,9 @@ public final class FlowScriptRefs {
     }
 
     private static void assertNotShared(List<FlowScriptRefScanner.Slot> slots) {
-        Set<ScriptKeyRef> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<FlowScriptRef> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         for (FlowScriptRefScanner.Slot slot : slots) {
-            ScriptKeyRef ref = slot.ref();
+            FlowScriptRef ref = slot.ref();
             if (ref != null && !visited.add(ref)) {
                 throw FlowStateException.scriptRefShared(slot.describe());
             }

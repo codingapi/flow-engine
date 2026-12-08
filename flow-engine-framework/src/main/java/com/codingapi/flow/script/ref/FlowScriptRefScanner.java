@@ -1,8 +1,6 @@
 package com.codingapi.flow.script.ref;
 
-import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
-import com.codingapi.script.scanner.ScriptRefFieldScanner;
+import com.codingapi.script.annotation.GroovyScript;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -16,11 +14,11 @@ import java.util.Set;
 /**
  * 流程对象图的脚本槽位扫描器（只认 REF 字段，且保留 owner 以便写回）。
  * <p>
- * 框架的 {@code ScriptRefFieldScanner} 只读、不返回 owner，无法完成「版本复制 / 导入重建」
- * 必须的引用替换；本类复用框架的模式解析与元数据解析，只补充 owner 与写回能力。
+ * 框架只依赖脚本 annotation 与自有 {@link FlowScriptRef} 契约：本类直接读取
+ * {@link GroovyScript} 的 type 与 mode，不依赖脚本库的扫描器/执行/存储实现。
  * <p>
- * 与框架扫描器的另一个差别：不按引用去重，同一 {@code ScriptKeyRef} 出现在多个槽位时
- * 会得到多个槽位，由 {@link FlowScriptRefs} 显式拒绝共享（共享会导致一次 key 回填串掉多个槽位）。
+ * 不按引用去重：同一 {@code FlowScriptRef} 出现在多个槽位时会得到多个槽位，
+ * 由 {@link FlowScriptRefs} 显式拒绝共享（共享会导致一次 key 回填串掉多个槽位）。
  */
 public final class FlowScriptRefScanner {
 
@@ -90,20 +88,40 @@ public final class FlowScriptRefScanner {
                 if (skip(field)) {
                     continue;
                 }
-                ScriptMode mode = ScriptRefFieldScanner.resolveMode(field);
-                if (mode == null) {
+                if (!isScriptField(field)) {
                     visit(readValue(field, target), depth + 1, visited, result);
                     continue;
                 }
-                if (mode != ScriptMode.REF) {
-                    throw new IllegalStateException("Workflow script fields must be REF mode after issue #324: "
-                            + field.getDeclaringClass().getName() + "#" + field.getName() + ", mode=" + mode);
-                }
                 Object value = readValue(field, target);
-                ScriptKeyRef ref = value instanceof ScriptKeyRef scriptRef ? scriptRef : null;
-                result.add(new Slot(target, field, ScriptRefFieldScanner.metaType(field), ref));
+                FlowScriptRef ref = value instanceof FlowScriptRef scriptRef ? scriptRef : null;
+                result.add(new Slot(target, field, metaType(field), ref));
             }
         }
+    }
+
+    private static boolean isScriptField(Field field) {
+        GroovyScript annotation = field.getAnnotation(GroovyScript.class);
+        if (field.getType() == FlowScriptRef.class) {
+            if (annotation != null && annotation.mode() != com.codingapi.script.annotation.ScriptMode.REF) {
+                throw new IllegalStateException("Flow script field must declare mode = REF: "
+                        + field.getDeclaringClass().getName() + "#" + field.getName());
+            }
+            return true;
+        }
+        if (annotation != null) {
+            throw new IllegalStateException("Flow script fields must be FlowScriptRef: "
+                    + field.getDeclaringClass().getName() + "#" + field.getName()
+                    + " (" + field.getType().getName() + ")");
+        }
+        return false;
+    }
+
+    private static String metaType(Field field) {
+        GroovyScript annotation = field.getAnnotation(GroovyScript.class);
+        if (annotation == null || annotation.type().isBlank()) {
+            return null;
+        }
+        return annotation.type();
     }
 
     private static Object readValue(Field field, Object target) {
@@ -149,9 +167,9 @@ public final class FlowScriptRefScanner {
 
         private final String metaType;
 
-        private final ScriptKeyRef ref;
+        private FlowScriptRef ref;
 
-        private Slot(Object owner, Field field, String metaType, ScriptKeyRef ref) {
+        private Slot(Object owner, Field field, String metaType, FlowScriptRef ref) {
             this.owner = owner;
             this.field = field;
             this.metaType = metaType;
@@ -162,7 +180,7 @@ public final class FlowScriptRefScanner {
             return this.metaType;
         }
 
-        public ScriptKeyRef ref() {
+        public FlowScriptRef ref() {
             return this.ref;
         }
 
@@ -175,10 +193,11 @@ public final class FlowScriptRefScanner {
          *
          * @param newRef 新的脚本引用
          */
-        public void write(ScriptKeyRef newRef) {
+        public void write(FlowScriptRef newRef) {
             try {
                 this.field.setAccessible(true);
                 this.field.set(this.owner, newRef);
+                this.ref = newRef;
             } catch (ReflectiveOperationException | RuntimeException e) {
                 throw new IllegalStateException("Failed to write workflow script slot: " + describe(), e);
             }

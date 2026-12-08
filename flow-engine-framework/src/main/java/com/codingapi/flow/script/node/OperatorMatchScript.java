@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyWorkflowRequest;
@@ -23,7 +23,7 @@ public class OperatorMatchScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.OPERATOR_MATCH, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -43,6 +43,6 @@ public class OperatorMatchScript {
      * 任意人
      */
     public static OperatorMatchScript any() {
-        return new OperatorMatchScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getOperatorMatchScript()));
+        return new OperatorMatchScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.OPERATOR_MATCH, ScriptRegistryContext.getInstance().getOperatorMatchScript(), "OperatorMatchScript#default"));
     }
 }

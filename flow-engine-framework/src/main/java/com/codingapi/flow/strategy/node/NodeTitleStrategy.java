@@ -2,7 +2,7 @@ package com.codingapi.flow.strategy.node;
 
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.script.node.NodeTitleScript;

@@ -1,5 +1,6 @@
 package com.codingapi.flow.transfer;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
@@ -29,7 +30,6 @@ import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.flow.script.ref.FlowScriptRefs;
-import com.codingapi.script.context.ScriptKeyRefContext;
 import com.codingapi.script.context.ScriptMetadataContext;
 import com.codingapi.script.domain.ScriptMetadata;
 import org.junit.jupiter.api.Test;
@@ -100,7 +100,7 @@ class WorkflowTransferServiceTest {
         Set<String> sourceKeys = sourceScripts.keySet();
         Set<String> importedKeys = importedPackage.getJSONObject("groovyScripts").keySet();
         Set<String> importedScriptTypes = importedKeys.stream()
-                .map(key -> ScriptKeyRefContext.getInstance().metaTypeOf(key))
+                .map(key -> TestScriptSupport.repository().metaTypeOf(key))
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());
 
@@ -127,7 +127,7 @@ class WorkflowTransferServiceTest {
                         "正文Schema虽不携带脚本元数据，导入器仍须重建全部脚本类型"));
 
         for (String key : importedKeys) {
-            String metaType = ScriptKeyRefContext.getInstance().metaTypeOf(key);
+            String metaType = TestScriptSupport.repository().metaTypeOf(key);
             assertNotNull(metaType, "每个新key都必须有持久化脚本对象");
             ScriptMetadata metadata = ScriptMetadataContext.getInstance().getByType(metaType);
             assertNotNull(metadata, "每个脚本类型必须有执行元数据");
@@ -172,7 +172,7 @@ class WorkflowTransferServiceTest {
                 () -> assertEquals(collectConfigurationIds(sourcePackage.getJSONArray("versions")),
                         collectConfigurationIds(replacedPackage.getJSONArray("versions"))),
                 () -> assertTrue(oldTargetScriptKeys.stream()
-                        .allMatch(key -> ScriptKeyRefContext.getInstance().load(key) == null),
+                        .allMatch(key -> TestScriptSupport.repository().load(key) == null),
                         "被替换版本的旧脚本必须从仓储和缓存清理"));
     }
 
@@ -259,7 +259,7 @@ class WorkflowTransferServiceTest {
                 () -> assertNull(factory.workflowRepository.getById(workflow.getId())),
                 () -> assertTrue(factory.workflowVersionRepository.findVersion(workflow.getId()).isEmpty()),
                 () -> assertTrue(designScriptKeys.stream()
-                                .allMatch(key -> ScriptKeyRefContext.getInstance().load(key) == null),
+                                .allMatch(key -> TestScriptSupport.repository().load(key) == null),
                         "所有历史版本和主流程的Groovy脚本都必须物理删除并清理缓存"),
                 () -> assertNotNull(retainedRuntime, "删除流程不能联动删除运行时"),
                 () -> assertEquals(runtimeScripts, retainedRuntime.getScripts(),

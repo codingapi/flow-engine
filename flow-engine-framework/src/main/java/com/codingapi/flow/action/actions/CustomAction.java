@@ -2,7 +2,7 @@ package com.codingapi.flow.action.actions;
 
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
@@ -79,7 +79,7 @@ public class CustomAction extends BaseAction {
         this.script = ((CustomAction) action).script;
     }
 
-    public void setScriptRef(ScriptKeyRef ref) {
+    public void setScriptRef(FlowScriptRef ref) {
         this.script = ref == null ? null : new ActionCustomScript(ref);
     }
 

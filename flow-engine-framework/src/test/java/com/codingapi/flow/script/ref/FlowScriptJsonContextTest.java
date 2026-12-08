@@ -3,8 +3,7 @@ package com.codingapi.flow.script.ref;
 import com.alibaba.fastjson.JSON;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.script.TestScriptSupport;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
@@ -29,12 +28,12 @@ class FlowScriptJsonContextTest {
 
     @Test
     void should_write_key_in_persistence_view() {
-        assertEquals(KEY, context.toJsonValue(ScriptKeyRef.of(KEY, CONTENT), "test#script"));
+        assertEquals(KEY, context.toJsonValue(FlowScriptRef.of(KEY, CONTENT), "test#script"));
     }
 
     @Test
     void should_write_ref_object_in_design_view_and_serialize_without_fastjson_pitfall() {
-        Object value = context.withRef(() -> context.toJsonValue(ScriptKeyRef.of(KEY, CONTENT), "test#script"));
+        Object value = context.withRef(() -> context.toJsonValue(FlowScriptRef.of(KEY, CONTENT), "test#script"));
 
         assertTrue(value instanceof Map<?, ?>);
         Map<?, ?> ref = (Map<?, ?>) value;
@@ -44,17 +43,17 @@ class FlowScriptJsonContextTest {
         String json = JSON.toJSONString(ref);
         assertTrue(json.contains("\"key\""), "设计器 JSON 必须包含 key");
         assertTrue(json.contains("\"content\""), "设计器 JSON 必须包含 content");
-        assertTrue(!json.contains("\"new\""), "禁止直接序列化 ScriptKeyRef（会得到 {\"new\":false}）");
+        assertTrue(!json.contains("\"new\""), "禁止直接序列化 FlowScriptRef（会得到 {\"new\":false}）");
     }
 
     @Test
     void should_fallback_to_content_for_unsaved_script_in_memory_serialization() {
-        assertEquals(CONTENT, context.toJsonValue(ScriptKeyRef.of(CONTENT), "test#script"));
+        assertEquals(CONTENT, context.toJsonValue(FlowScriptRef.of(CONTENT), "test#script"));
     }
 
     @Test
     void should_parse_legacy_inline_content() {
-        ScriptKeyRef ref = context.fromJson(FlowScriptTypes.CONDITION, CONTENT, "test#script");
+        FlowScriptRef ref = context.fromJson(FlowScriptTypes.CONDITION, CONTENT, "test#script");
 
         assertNotNull(ref);
         assertNull(ref.key());
@@ -67,7 +66,7 @@ class FlowScriptJsonContextTest {
         raw.put("key", KEY);
         raw.put("content", CONTENT);
 
-        ScriptKeyRef ref = context.fromJson(FlowScriptTypes.CONDITION, raw, "test#script");
+        FlowScriptRef ref = context.fromJson(FlowScriptTypes.CONDITION, raw, "test#script");
 
         assertNotNull(ref);
         assertEquals(KEY, ref.key());
@@ -77,9 +76,9 @@ class FlowScriptJsonContextTest {
     @Test
     void should_load_content_for_key_only_json_from_script_store() {
         TestScriptSupport.ensure();
-        ScriptKeyRefContext.getInstance().save(FlowScriptTypes.CONDITION, ScriptKeyRef.of(KEY, CONTENT));
+        TestScriptSupport.repository().save(FlowScriptTypes.CONDITION, FlowScriptRef.of(KEY, CONTENT));
 
-        ScriptKeyRef ref = context.fromJson(FlowScriptTypes.CONDITION, KEY, "test#script");
+        FlowScriptRef ref = context.fromJson(FlowScriptTypes.CONDITION, KEY, "test#script");
 
         assertNotNull(ref);
         assertEquals(KEY, ref.key());
@@ -97,7 +96,7 @@ class FlowScriptJsonContextTest {
 
     @Test
     void should_defer_legacy_key_content_to_save_or_execute() {
-        ScriptKeyRef ref = context.fromLegacyString(FlowScriptTypes.CONDITION, KEY, "test#script");
+        FlowScriptRef ref = context.fromLegacyString(FlowScriptTypes.CONDITION, KEY, "test#script");
 
         assertNotNull(ref);
         assertEquals(KEY, ref.key());

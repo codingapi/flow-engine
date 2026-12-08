@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.pojo.request.FlowCreateRequest;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
@@ -29,7 +29,7 @@ public class SubProcessScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.SUB_PROCESS, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -68,6 +68,6 @@ public class SubProcessScript {
     }
 
     public static SubProcessScript defaultScript() {
-        return new SubProcessScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getSubProcessScript()));
+        return new SubProcessScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.SUB_PROCESS, ScriptRegistryContext.getInstance().getSubProcessScript(), "SubProcessScript#default"));
     }
 }

@@ -3,8 +3,8 @@ package com.codingapi.flow.transfer;
 import com.codingapi.flow.exception.WorkflowTransferException;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptRefScanner;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,7 +35,7 @@ public class WorkflowGroovyScriptTransferService {
                 continue;
             }
             for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(target)) {
-                ScriptKeyRef ref = slot.ref();
+                FlowScriptRef ref = slot.ref();
                 if (ref == null || ref.key() == null || ref.key().isBlank()) {
                     continue;
                 }
@@ -69,7 +69,7 @@ public class WorkflowGroovyScriptTransferService {
                 continue;
             }
             for (FlowScriptRefScanner.Slot slot : FlowScriptRefScanner.scan(target)) {
-                ScriptKeyRef ref = slot.ref();
+                FlowScriptRef ref = slot.ref();
                 if (ref == null) {
                     continue;
                 }
@@ -95,12 +95,12 @@ public class WorkflowGroovyScriptTransferService {
                     String.format("groovyScripts contains unreferenced keys: %s", unreferencedKeys));
         }
 
-        Map<String, ScriptKeyRef> rebuilt = new LinkedHashMap<>();
+        Map<String, FlowScriptRef> rebuilt = new LinkedHashMap<>();
         Map<String, String> keyMapping = new LinkedHashMap<>();
         List<String> createdKeys = new ArrayList<>();
         try {
             for (FlowScriptRefScanner.Slot slot : slots) {
-                ScriptKeyRef ref = slot.ref();
+                FlowScriptRef ref = slot.ref();
                 String oldKey = ref.key();
                 String content = resolveContent(oldKey, ref, contents);
                 if (content == null || content.isBlank()) {
@@ -109,24 +109,24 @@ public class WorkflowGroovyScriptTransferService {
                 String identity = oldKey == null || oldKey.isBlank()
                         ? "slot:" + slot.describe()
                         : "key:" + oldKey;
-                ScriptKeyRef rebuiltRef = rebuilt.get(identity);
+                FlowScriptRef rebuiltRef = rebuilt.get(identity);
                 if (rebuiltRef == null) {
                     String metaType = slot.metaType();
-                    rebuiltRef = ScriptKeyRefContext.getInstance()
-                            .save(metaType, ScriptKeyRef.of(content));
+                    rebuiltRef = FlowScriptGatewayContext.getInstance().repository()
+                            .save(metaType, FlowScriptRef.of(content));
                     createdKeys.add(rebuiltRef.key());
                     rebuilt.put(identity, rebuiltRef);
                     if (oldKey != null && !oldKey.isBlank()) {
                         keyMapping.put(oldKey, rebuiltRef.key());
                     }
                 }
-                slot.write(ScriptKeyRef.of(rebuiltRef.key(), rebuiltRef.content()));
+                slot.write(FlowScriptRef.of(rebuiltRef.key(), rebuiltRef.content()));
             }
             return keyMapping;
         } catch (RuntimeException exception) {
             for (String key : createdKeys) {
                 try {
-                    ScriptKeyRefContext.getInstance().delete(key);
+                    FlowScriptGatewayContext.getInstance().repository().deleteByKeys(List.of(key));
                 } catch (RuntimeException ignore) {
                     // 回滚失败不掩盖原始异常
                 }
@@ -135,7 +135,7 @@ public class WorkflowGroovyScriptTransferService {
         }
     }
 
-    private String resolveContent(String key, ScriptKeyRef ref, Map<String, String> contents) {
+    private String resolveContent(String key, FlowScriptRef ref, Map<String, String> contents) {
         if (key != null && !key.isBlank()) {
             String content = contents.get(key);
             if (content != null && !content.isBlank()) {
@@ -150,7 +150,7 @@ public class WorkflowGroovyScriptTransferService {
         }
         if (key != null && !key.isBlank()) {
             // 兼容同环境导入的旧 key-only 文件；跨环境缺正文时明确失败。
-            ScriptKeyRef existing = ScriptKeyRefContext.getInstance().load(key);
+            FlowScriptRef existing = FlowScriptGatewayContext.getInstance().repository().load(key);
             if (existing != null && existing.content() != null && !existing.content().isBlank()) {
                 return existing.content();
             }
@@ -159,7 +159,7 @@ public class WorkflowGroovyScriptTransferService {
         return null;
     }
 
-    private String contentOf(ScriptKeyRef ref, String owner) {
+    private String contentOf(FlowScriptRef ref, String owner) {
         if (ref.content() != null && !ref.content().isBlank()) {
             return ref.content();
         }

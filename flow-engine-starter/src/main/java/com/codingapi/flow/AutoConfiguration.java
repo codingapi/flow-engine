@@ -12,14 +12,9 @@ import com.codingapi.flow.register.FlowScriptContextRegister;
 import com.codingapi.flow.register.GatewayContextRegister;
 import com.codingapi.flow.repository.*;
 import com.codingapi.flow.runner.FlowDelayTaskRunner;
-import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.flow.service.FlowRecordService;
 import com.codingapi.flow.service.FlowService;
 import com.codingapi.flow.service.WorkflowService;
-import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
-import com.codingapi.script.context.ScriptKeyGeneratorContext;
-import com.codingapi.script.metadata.ScriptMetadataProvider;
-import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -40,22 +35,6 @@ public class AutoConfiguration {
         return new OperatorIdentityConfigurer(flowProperties);
     }
 
-    /**
-     * 流程 12 类脚本的执行元数据（代码即唯一事实源）。
-     */
-    @Bean
-    public ScriptMetadataProvider flowScriptMetadataProvider() {
-        return FlowScriptTypes::metadata;
-    }
-
-    /**
-     * 脚本 key 沿用流程 18 位 key 规则（默认生成器是 32 位 UUID）。
-     */
-    @Bean
-    public InitializingBean flowScriptKeyGeneratorRegister() {
-        return () -> ScriptKeyGeneratorContext.getInstance()
-                .setScriptKeyGenerator(metaType -> FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey());
-    }
     @Bean
     public NodeViewJavaScriptCacheContextRegister nodeViewJavaScriptCacheContextRegister(NodeViewJavaScriptRepository nodeViewJavaScriptRepository){
         return new NodeViewJavaScriptCacheContextRegister(nodeViewJavaScriptRepository);

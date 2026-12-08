@@ -33,9 +33,11 @@
             <artifactId>springboot-script-annotation</artifactId>
         </dependency>
 
+        <!-- 仅测试作用域：测试 Gateway 用真实脚本引擎验证执行，生产依赖树不包含执行/存储模块 -->
         <dependency>
             <groupId>com.codingapi.script</groupId>
             <artifactId>springboot-script-framework</artifactId>
+            <scope>test</scope>
         </dependency>
 
     </dependencies>

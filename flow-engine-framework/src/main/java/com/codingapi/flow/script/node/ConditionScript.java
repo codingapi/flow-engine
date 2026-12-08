@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
@@ -21,7 +21,7 @@ public class ConditionScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.CONDITION, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -39,6 +39,6 @@ public class ConditionScript {
     }
 
     public static ConditionScript defaultScript() {
-        return new ConditionScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getConditionScript()));
+        return new ConditionScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.CONDITION, ScriptRegistryContext.getInstance().getConditionScript(), "ConditionScript#default"));
     }
 }

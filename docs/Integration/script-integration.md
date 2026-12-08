@@ -1,6 +1,6 @@
 > 模块：flow-engine-framework · 范围：流程 12 类 Groovy 脚本的 REF 模型、执行上下文、默认脚本、持久化与迁移 · 前置：无
 
-流程引擎的节点行为、动作行为、操作人加载等能力通过 **Groovy 脚本**表达。脚本在业务对象上是 `ScriptKeyRef`（key + content），流程定义落库时只写 key，正文统一存 `t_script_key`；设计器/前端拿到 `{key, content}`。脚本的方法名、返回类型、绑定与请求对象由 `FlowScriptTypes` 的元数据定义，不再寄生在脚本行上。
+流程引擎的节点行为、动作行为、操作人加载等能力通过 **Groovy 脚本**表达。脚本在业务对象上是 `FlowScriptRef`（key + content，框架自有契约），流程定义落库时只写 key，正文统一存 `t_script_key`；设计器/前端拿到 `{key, content}`。脚本的方法名、返回类型、绑定与请求对象由 `FlowScriptTypes` 的元数据定义，不再寄生在脚本行上。
 
 ## 1. 脚本类型总览
 
@@ -21,7 +21,7 @@
 | `flow.action-custom` | `String` | `GroovyScriptRequest` | `ActionCustomScript` |
 | `flow.action-reject` | `String` | `GroovyScriptRequest` | `ActionRejectScript` |
 
-所有脚本的 `method` 均为 `"run"`，`binds` 均为 `{ "$bind": GroovyScriptBind.class }`。`FlowScriptTypes.ensureRegistered()` 在无 Spring 容器时按需注册元数据；引入 `flow-engine-starter` 时由 `ScriptMetadataProvider` 启动注册，二者同 type 覆盖、幂等。
+所有脚本的 `method` 均为 `"run"`，`binds` 均为 `{ "$bind": GroovyScriptBind.class }`。引入 `flow-engine-starter-infra-script` 时由 `ScriptMetadataProvider` 启动注册；无 Spring 容器时由集成方显式注册元数据。
 
 ### 脚本在引擎中的使用位置
 
@@ -182,12 +182,12 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 
 ## 4. 脚本引用与生命周期
 
-### 4.1 业务对象：`ScriptKeyRef`
+### 4.1 业务对象：`FlowScriptRef`
 
-- 12 个包装类、17 个槽位的脚本字段均为 `ScriptKeyRef`，并用 `@GroovyScript(type = ..., mode = ScriptMode.REF)` 标注；只写 `type` 不写 `mode` 会按默认 KEY 解析并在扫描时失败。
-- `ScriptKeyRef.of(content)` 表示尚未保存的新脚本；`ScriptKeyRef.of(key, content)` 表示已保存脚本。正文不可变（`change` 返回新实例），key 只允许 `null → 值` 回填（`bindKey`）。
+- 12 个包装类、17 个槽位的脚本字段均为 `FlowScriptRef`，并用 `@GroovyScript(type = ..., mode = ScriptMode.REF)` 标注；只写 `type` 不写 `mode` 会按默认 KEY 解析并在扫描时失败。
+- `FlowScriptRef.of(content)` 表示尚未保存的新脚本；`FlowScriptRef.of(key, content)` 表示已保存脚本。正文不可变（`change` 返回新实例），key 只允许 `null → 值` 回填（`bindKey`）。
 - 已有 key 但正文为空时，保存前由 `FlowScriptRefs.save` 从运行时快照/脚本表补齐；补不到直接失败，禁止把空正文写回脚本行。
-- 同一个 `ScriptKeyRef` 实例不允许跨槽位共享：`GroovyScriptBatchStore` 按对象身份去重且不报错，共享会导致一次 key 回填串掉多个槽位；`FlowScriptRefs` 会显式拒绝。
+- 同一个 `FlowScriptRef` 实例不允许跨槽位共享：保存 Gateway 按对象身份去重且不报错，共享会导致一次 key 回填串掉多个槽位；`FlowScriptRefs` 会显式拒绝。
 
 ### 4.2 JSON 边界：key 与 ref 两种视图
 
@@ -201,14 +201,14 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 - `Workflow.toJson()` 是持久化视图；`Workflow.toDesignJson()` 是设计器视图。
 - `Workflow.formJson(json)` 用于本机解析；`Workflow.formJson(json, contents)` 用于导入/运行时快照，`contents` 是 key → content。
 - `fromJson` 接受字符串 key、历史内联正文或 `{key, content}`；key 缺正文时 fail-fast（异常包含 key 和槽位）。`fromLegacyString` 用于 `setScript(String)` 兼容入口，裸 key 不在 set 时回查正文，留到保存/执行阶段处理。
-- `ScriptKeyRef` 没有 `getKey`/`getContent`，fastjson 直接序列化会得到 `{"new":false}`；设计器 JSON 必须用 `{key, content}` 显式 Map/DTO。
+- `FlowScriptRef` 没有 `getKey`/`getContent`，fastjson 直接序列化会得到 `{"new":false}`；设计器 JSON 必须用 `{key, content}` 显式 Map/DTO。
 
 ### 4.3 保存 / 版本复制 / 删除
 
 保存路径（`WorkflowService.saveWorkflowVersion`）：
 
 1. 解析设计 JSON → 业务对象（脚本引用带正文或 key）。
-2. `FlowScriptRefs.save(workflow)`：补齐已有 key 的正文 → `GroovyScriptBatchStore.on(槽位 owner 列表).save()` 批量 upsert → 新脚本生成 key 并回填。
+2. `FlowScriptRefs.save(workflow)`：补齐已有 key 的正文 → `FlowScriptRepositoryGateway.saveAll(records)` 批量 upsert → 新脚本生成 key 并回填。
 3. `toMap()` / `toJson()` 只写 key，落 `t_flow_workflow` / `t_flow_workflow_version`。
 4. `FlowScriptRefs.assertAllPersisted(workflow)` 兜底：持久化视图不允许再出现无 key 的脚本。
 5. 以上步骤与流程/版本落库在同一事务内（`WorkflowService` 保存入口带 `@Transactional`）。
@@ -216,10 +216,10 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 版本与删除：
 
 - 新版本：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，互不影响。
-- 删除流程/版本：`FlowScriptRefs.delete` → `GroovyScriptBatchStore.deleteByKeys`，重复删除幂等。
+- 删除流程/版本：`FlowScriptRefs.delete` → `FlowScriptRepositoryGateway.deleteByKeys`，重复删除幂等。
 - 孤儿清理暂不启用：当前与历史版本保留各自 key，不做 `sync(previous)` 级联删除；避免误删历史版本仍在引用的脚本。
 
-> 流程图里条件/并行分支的 blocks 嵌套可能超过上游扫描器的深度上限（8）。`FlowScriptRefScanner` 使用 32 层深度并在保存时把「持有脚本字段的槽位对象」拍平成 owner 列表交给 BatchStore，保证深层节点脚本不漏存。
+> `FlowScriptRefScanner` 直接扫描流程对象图并产出扁平化的 `FlowScriptRecord`，保存时交给 `FlowScriptRepositoryGateway.saveAll`；不依赖上游扫描器的对象图深度限制。
 
 ### 4.4 运行时快照
 
@@ -232,18 +232,19 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 | 事项 | 说明 |
 |---|---|
 | 表 | `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`） |
-| 仓储 | `springboot-script-starter` 提供 `ScriptKeyRefRepository` 的 JDBC 实现并注册到 `ScriptKeyRefContext`；`flow-engine-example` 不再需要自建脚本仓储 |
-| 元数据 | `flow-engine-starter` 注册 `ScriptMetadataProvider`（`FlowScriptTypes.metadata()`） |
-| key 规则 | `flow-engine-starter` 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
+| 仓储 | `flow-engine-starter-infra-script` 依赖 `springboot-script-starter`，提供 `ScriptKeyRefRepository` 的 JDBC 实现并注册到 `ScriptKeyRefContext`；example 不再自建脚本仓储 |
+| 元数据 | `flow-engine-starter-infra-script` 把 `FlowScriptTypes.metadata()` 映射并注册到脚本库 |
+| key 规则 | `flow-engine-starter-infra-script` 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
 | REST | `springboot-script-starter` 提供 `/api/script`；兼容层 `/api/groovy-script/*` 默认开启，其中 `/save` 只覆盖已存在脚本 |
-| 程序化接入 | 未引入 starter 时必须注册 `ScriptKeyRefRepository`、元数据与 key 生成器，否则保存/读取/执行直接失败 |
-| 升级 | 见 [0.3.0-script-ref.sql](./sql/0.3.0-script-ref.sql)；旧 `t_groovy_script*` 保留只读，临时脚本迁为 `READY` |
+| 程序化接入 | 未引入 infra-script 时必须实现并注册 `FlowScriptExecutorGateway` / `FlowScriptRepositoryGateway`；framework 启动/调用 fail-fast |
+| 升级 | 见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)；旧 `t_groovy_script*` 保留只读，临时脚本迁为 `READY` |
 
 ### 4.6 前端契约
 
-- 设计器加载/新建返回 `{key, content}`；保存接受 ref 或历史 key，返回保存后的设计器 JSON（含回填后的 key）。
+- 设计器 API 通过 `scriptView=KEY|REF` 选择脚本形态，**默认 KEY**：旧前端继续按 key 读取/保存；0.4 新前端显式传 `REF`，加载/新建返回 `{key, content}`，保存返回回填 key 后的设计器 JSON。
+- KEY 视图下，`create` / `create-node` / `create-custom-action` 会先把无 key 的默认脚本物化为 DRAFT，保证旧前端能按 key 读取/编辑；REF 视图不做物化。
 - 编辑器只更新前端状态，不再按 key 即时保存；脚本正文随流程定义一起提交，避免「编辑器已保存新正文 → 定义里是旧正文 → 保存定义覆盖」。
-- 新节点/默认脚本在保存前 key 为空，编辑器必须支持空 key（不按 key GET、不按 key 保存）。
+- 新节点/默认脚本在 REF 视图下保存前 key 为空，编辑器必须支持空 key（不按 key GET、不按 key 保存）。
 - 旧前端仍可发送 key：后端按 key 从脚本表加载正文，功能兼容；但每次保存会轮换 key，旧 key 不再被新定义引用。
 
 ## 5. 替换默认脚本
@@ -266,13 +267,13 @@ ScriptRegistryContext.getInstance().setRegistry(new CustomScriptRegistry());
 
 ### 5.2 单流程配置
 
-每个节点策略/动作中的脚本字段都是 REF 槽位（如 `OperatorLoadStrategy.operatorLoadScript`）。设计器返回 `{key, content}`，编程式构建可直接传 `ScriptKeyRef.of(content)`；保存流程定义时统一写入 `t_script_key`。
+每个节点策略/动作中的脚本字段都是 REF 槽位（如 `OperatorLoadStrategy.operatorLoadScript`）。设计器返回 `{key, content}`，编程式构建可直接传 `FlowScriptRef.of(content)`；保存流程定义时统一写入 `t_script_key`。
 
 ## 6. 脚本执行引擎
 
-- 执行入口：`ScriptGateway` / `ScriptExecutor`（`com.codingapi.script.executor`），方法名/返回类型/出入参来自 `ScriptMetadataContext` 中注册的 `FlowScriptTypes` 元数据。
+- 执行入口：framework 的 `FlowScriptExecutorGateway`；生产实现 `flow-engine-starter-infra-script` 委托 `ScriptExecutor`，方法名/返回类型/出入参来自 infra-script 注册的 `FlowScriptTypes` 元数据。
 - 编译缓存：按脚本正文 SHA256 键控的 LRU 缓存，默认上限 10240。
-- 草稿：新框架提供 `ScriptKeyRefContext.saveDraft`，流程侧默认不使用（新脚本在流程保存时直接 READY）；如需“先存脚本再存定义”的旧体验，可在创建节点时显式调用，并注意 DRAFT 的 TTL 清理。
+- 草稿：`FlowScriptRepositoryGateway.saveDraft` 由 infra-script 委托脚本库实现；流程侧默认不使用（新脚本在流程保存时直接 READY），仅 `scriptView=KEY` 兼容旧前端时为新建节点默认脚本物化 DRAFT。
 - REST：`/api/script`（新）与 `/api/groovy-script/*`（兼容）。
 
 ## 7. 脚本辅助工具

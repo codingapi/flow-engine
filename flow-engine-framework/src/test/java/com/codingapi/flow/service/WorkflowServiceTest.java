@@ -1,5 +1,6 @@
 package com.codingapi.flow.service;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.codingapi.flow.action.actions.PassAction;
 import com.codingapi.flow.action.actions.RejectAction;
 import com.codingapi.flow.builder.ActionBuilder;
@@ -20,8 +21,7 @@ import com.codingapi.flow.workflow.Workflow;
 import com.codingapi.flow.workflow.WorkflowBuilder;
 import com.codingapi.flow.workflow.WorkflowVersion;
 import com.codingapi.flow.workflow.runtime.WorkflowRuntime;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -183,14 +183,14 @@ class WorkflowServiceTest {
         service.saveWorkflow(workflow);
 
         // then：脚本字段被替换为脚本key，且key可以取回原始脚本正文
-        ScriptKeyRef savedScript = rejectAction.getScript().getScript();
+        FlowScriptRef savedScript = rejectAction.getScript().getScript();
         String savedScriptKey = savedScript.key();
         assertNotNull(savedScriptKey);
         assertNotEquals(inlineScript, savedScriptKey);
         assertTrue(!savedScriptKey.contains("def run"), "保存后的脚本字段应为脚本key而不是脚本正文");
         String savedContent = savedScript.content() != null
                 ? savedScript.content()
-                : ScriptKeyRefContext.getInstance().load(savedScriptKey).content();
+                : TestScriptSupport.repository().load(savedScriptKey).content();
         assertEquals(inlineScript, savedContent);
     }
 

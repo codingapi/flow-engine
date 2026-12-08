@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import java.util.Map;
 
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
@@ -22,7 +22,7 @@ public class ActionDisplayScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.ACTION_DISPLAY, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -46,6 +46,6 @@ public class ActionDisplayScript {
      * 默认节点脚本
      */
     public static ActionDisplayScript defaultScript() {
-        return new ActionDisplayScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getActionDisplayScript()));
+        return new ActionDisplayScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_DISPLAY, ScriptRegistryContext.getInstance().getActionDisplayScript(), "ActionDisplayScript#default"));
     }
 }

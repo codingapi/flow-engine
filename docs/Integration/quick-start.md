@@ -12,28 +12,28 @@
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
     <!-- JPA 仓储实现（提供 11 张 t_flow_* 表与仓储 Bean） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-infra</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 命令 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-api</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
     <!-- 查询 REST API（可选） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-query</artifactId>
-        <version>0.3.0-SNAPSHOT</version>
+        <version>0.4.0-SNAPSHOT</version>
     </dependency>
 </dependencies>
 ```

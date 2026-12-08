@@ -8,7 +8,7 @@ import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.runtime.FlowScriptContext;
 import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import com.codingapi.flow.user.User;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -21,7 +21,7 @@ class ScriptRuntimeContextTest {
 
     @Test
     void execute1() {
-        ScriptKeyRef ref = ScriptKeyRef.of("def run(abc){return 1}");
+        FlowScriptRef ref = FlowScriptRef.of("def run(abc){return 1}");
 
         int value = FlowScriptRuntimeContext.getInstance()
                 .invoke(FlowScriptTypes.SUB_PROCESS, ref, Map.of(), 1);
@@ -35,7 +35,7 @@ class ScriptRuntimeContextTest {
 
         User user = new User(1, "codingapi");
         gateway.save(user);
-        ScriptKeyRef ref = ScriptKeyRef.of("def run(abc){return $bind.getOperatorById(1)}");
+        FlowScriptRef ref = FlowScriptRef.of("def run(abc){return $bind.getOperatorById(1)}");
 
         GroovyScriptBind bind = new GroovyScriptBind(FlowScriptContext.getInstance());
         IFlowOperator target = FlowScriptRuntimeContext.getInstance()
@@ -46,7 +46,6 @@ class ScriptRuntimeContextTest {
 
     @Test
     void direct_executor_should_pass_args() {
-        FlowScriptTypes.ensureRegistered();
         com.codingapi.script.executor.ScriptExecutor executor = new com.codingapi.script.executor.ScriptExecutor();
         String result = executor.invoke(FlowScriptTypes.ROUTER,
                 "def run(request){ return 'NEW' }", java.util.Map.of(), "request");
@@ -55,16 +54,14 @@ class ScriptRuntimeContextTest {
 
     @Test
     void flow_context_should_pass_args() {
-        FlowScriptTypes.ensureRegistered();
         String result = FlowScriptRuntimeContext.getInstance().invoke(FlowScriptTypes.ROUTER,
-                com.codingapi.script.domain.ScriptKeyRef.of("def run(request){ return 'NEW' }"),
+                com.codingapi.flow.script.ref.FlowScriptRef.of("def run(request){ return 'NEW' }"),
                 java.util.Map.of(), "request");
         assertEquals("NEW", result);
     }
 
     @Test
     void should_register_all_metadata_types() {
-        FlowScriptTypes.ensureRegistered();
 
         assertEquals(12, FlowScriptTypes.metadata().size());
     }

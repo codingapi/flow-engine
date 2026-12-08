@@ -11,7 +11,7 @@ import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.script.node.ConditionScript;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.session.FlowSession;
 import com.codingapi.flow.workflow.Workflow;
 import lombok.Setter;
@@ -72,7 +72,7 @@ public class InclusiveBranchNode extends BaseFlowNode {
     public static InclusiveBranchNode formMap(Map<String, Object> map) {
         InclusiveBranchNode branchNode = BaseFlowNode.fromMap(map, InclusiveBranchNode.class);
         Object script = map.get("script");
-        ScriptKeyRef ref = FlowScriptJsonContext.getInstance()
+        FlowScriptRef ref = FlowScriptJsonContext.getInstance()
                 .fromJson(FlowScriptTypes.CONDITION, script, "InclusiveBranchNode#script");
         branchNode.conditionScript = new ConditionScript(ref);
         return branchNode;

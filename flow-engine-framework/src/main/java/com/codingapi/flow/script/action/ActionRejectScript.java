@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
@@ -27,7 +27,7 @@ public class ActionRejectScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.ACTION_REJECT, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -49,7 +49,7 @@ public class ActionRejectScript {
      * 退回至发起节点
      */
     public static ActionRejectScript defaultScript() {
-        return new ActionRejectScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getActionRejectScript()));
+        return new ActionRejectScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ACTION_REJECT, ScriptRegistryContext.getInstance().getActionRejectScript(), "ActionRejectScript#default"));
     }
 
 

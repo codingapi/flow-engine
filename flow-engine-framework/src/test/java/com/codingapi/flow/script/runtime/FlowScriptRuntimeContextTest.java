@@ -1,10 +1,10 @@
 package com.codingapi.flow.script.runtime;
 
+import com.codingapi.flow.script.TestScriptSupport;
 import com.codingapi.flow.cache.FlowRuntimeScriptLocalCache;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,11 +31,11 @@ class FlowScriptRuntimeContextTest {
     @AfterEach
     void tearDown() {
         FlowRuntimeScriptLocalCache.getInstance().clear();
-        ScriptKeyRefContext.getInstance().delete(KEY);
+        TestScriptSupport.repository().deleteByKeys(java.util.List.of(KEY));
     }
 
     private void registerScript(String content) {
-        ScriptKeyRefContext.getInstance().save(FlowScriptTypes.ROUTER, ScriptKeyRef.of(KEY, content));
+        TestScriptSupport.repository().save(FlowScriptTypes.ROUTER, FlowScriptRef.of(KEY, content));
     }
 
     @Test
@@ -44,7 +44,7 @@ class FlowScriptRuntimeContextTest {
         FlowRuntimeScriptLocalCache.getInstance().set(Map.of(KEY, OLD_CONTENT));
 
         String result = FlowScriptRuntimeContext.getInstance()
-                .invoke(FlowScriptTypes.ROUTER, ScriptKeyRef.of(KEY, NEW_CONTENT), Map.of(), "request");
+                .invoke(FlowScriptTypes.ROUTER, FlowScriptRef.of(KEY, NEW_CONTENT), Map.of(), "request");
 
         assertEquals("OLD", result);
     }
@@ -54,7 +54,7 @@ class FlowScriptRuntimeContextTest {
         registerScript(NEW_CONTENT);
 
         String result = FlowScriptRuntimeContext.getInstance()
-                .invoke(FlowScriptTypes.ROUTER, ScriptKeyRef.of(KEY, NEW_CONTENT), Map.of(), "request");
+                .invoke(FlowScriptTypes.ROUTER, FlowScriptRef.of(KEY, NEW_CONTENT), Map.of(), "request");
 
         assertEquals("NEW", result);
     }
@@ -64,7 +64,7 @@ class FlowScriptRuntimeContextTest {
         registerScript(NEW_CONTENT);
 
         String result = FlowScriptRuntimeContext.getInstance()
-                .invoke(FlowScriptTypes.ROUTER, ScriptKeyRef.of(KEY, null), Map.of(), "request");
+                .invoke(FlowScriptTypes.ROUTER, FlowScriptRef.of(KEY, null), Map.of(), "request");
 
         assertEquals("NEW", result);
     }
@@ -75,7 +75,7 @@ class FlowScriptRuntimeContextTest {
 
         FlowStateException exception = assertThrows(FlowStateException.class,
                 () -> FlowScriptRuntimeContext.getInstance()
-                        .invoke(FlowScriptTypes.ROUTER, ScriptKeyRef.of(missingKey, null), Map.of(), "request"));
+                        .invoke(FlowScriptTypes.ROUTER, FlowScriptRef.of(missingKey, null), Map.of(), "request"));
         assertTrue(exception.getMessage().contains(missingKey),
                 "异常信息应包含缺失的脚本key，便于定位");
     }

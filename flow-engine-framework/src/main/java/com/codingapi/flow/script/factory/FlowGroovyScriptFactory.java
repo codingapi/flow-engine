@@ -1,13 +1,13 @@
 package com.codingapi.flow.script.factory;
 
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 /**
  * 脚本创建兼容入口：直接写入 t_script_key 并返回 key。
  * <p>
- * 新代码应使用 {@link FlowScriptTypes} 与 {@code ScriptKeyRef}（REF 模式），在保存流程定义时
+ * 新代码应使用 {@link FlowScriptTypes} 与 {@code FlowScriptRef}（REF 模式），在保存流程定义时
  * 由 {@code GroovyScriptBatchStore} 统一落库。本类仅保留给既有调用方/测试构造脚本 key。
  */
 public class FlowGroovyScriptFactory {
@@ -61,8 +61,8 @@ public class FlowGroovyScriptFactory {
     }
 
     private static FlowScriptKey create(String metaType, String script) {
-        FlowScriptTypes.ensureRegistered();
-        ScriptKeyRef saved = ScriptKeyRefContext.getInstance().save(metaType, ScriptKeyRef.of(script));
+        FlowScriptRef saved = FlowScriptGatewayContext.getInstance().repository()
+                .save(metaType, FlowScriptRef.of(script));
         return new FlowScriptKey(saved.key(), script);
     }
 

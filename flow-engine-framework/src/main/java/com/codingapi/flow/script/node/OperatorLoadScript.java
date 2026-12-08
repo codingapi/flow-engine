@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
@@ -36,7 +36,7 @@ public class OperatorLoadScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.OPERATOR_LOAD, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -58,7 +58,7 @@ public class OperatorLoadScript {
      * 流程创建者
      */
     public static OperatorLoadScript defaultScript() {
-        return new OperatorLoadScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getOperatorLoadScript()));
+        return new OperatorLoadScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.OPERATOR_LOAD, ScriptRegistryContext.getInstance().getOperatorLoadScript(), "OperatorLoadScript#default"));
     }
 
 }

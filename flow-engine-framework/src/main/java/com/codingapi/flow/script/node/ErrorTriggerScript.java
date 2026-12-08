@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.error.ErrorThrow;
 import com.codingapi.flow.script.operator.OperatorScriptResultResolver;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
@@ -45,7 +45,7 @@ public class ErrorTriggerScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.ERROR_TRIGGER, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -131,7 +131,7 @@ public class ErrorTriggerScript {
      * 默认节点脚本
      */
     public static ErrorTriggerScript defaultScript() {
-        return new ErrorTriggerScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getErrorTriggerScript()));
+        return new ErrorTriggerScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ERROR_TRIGGER, ScriptRegistryContext.getInstance().getErrorTriggerScript(), "ErrorTriggerScript#default"));
     }
 
 }

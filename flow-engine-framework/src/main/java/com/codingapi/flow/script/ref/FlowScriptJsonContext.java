@@ -2,8 +2,8 @@ package com.codingapi.flow.script.ref;
 
 import com.codingapi.flow.cache.FlowRuntimeScriptLocalCache;
 import com.codingapi.flow.exception.FlowStateException;
-import com.codingapi.script.context.ScriptKeyRefContext;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.gateway.FlowScriptGatewayContext;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import lombok.Getter;
 
 import java.util.LinkedHashMap;
@@ -113,7 +113,7 @@ public class FlowScriptJsonContext {
      * @param owner 槽位定位信息（异常用）
      * @return KEY 视图返回 key；REF 视图返回 {key, content}；ref 为 null 返回 null
      */
-    public Object toJsonValue(ScriptKeyRef ref, String owner) {
+    public Object toJsonValue(FlowScriptRef ref, String owner) {
         if (ref == null) {
             return null;
         }
@@ -138,33 +138,33 @@ public class FlowScriptJsonContext {
      * @param owner    槽位定位信息（异常用）
      * @return 脚本引用；空值返回 null
      */
-    public ScriptKeyRef fromJson(String metaType, Object raw, String owner) {
+    public FlowScriptRef fromJson(String metaType, Object raw, String owner) {
         if (raw == null) {
             return null;
         }
-        if (raw instanceof ScriptKeyRef ref) {
+        if (raw instanceof FlowScriptRef ref) {
             return ref;
         }
         if (raw instanceof Map<?, ?> map) {
             String key = stringValue(map.get("key"));
             String content = stringValue(map.get("content"));
             if (key == null || key.isBlank()) {
-                return content == null || content.isBlank() ? null : ScriptKeyRef.of(content);
+                return content == null || content.isBlank() ? null : FlowScriptRef.of(content);
             }
             if (content != null && !content.isBlank()) {
-                return ScriptKeyRef.of(key, content);
+                return FlowScriptRef.of(key, content);
             }
             String resolved = resolveContent(key, owner);
-            return ScriptKeyRef.of(key, resolved);
+            return FlowScriptRef.of(key, resolved);
         }
         if (raw instanceof String value) {
             if (value.isBlank()) {
                 return null;
             }
             if (looksLikeInlineScript(value)) {
-                return ScriptKeyRef.of(value);
+                return FlowScriptRef.of(value);
             }
-            return ScriptKeyRef.of(value, resolveContent(value, owner));
+            return FlowScriptRef.of(value, resolveContent(value, owner));
         }
         throw new IllegalArgumentException("Unsupported workflow script value type: "
                 + raw.getClass().getName() + ", slot=" + owner + ", metaType=" + metaType);
@@ -183,14 +183,14 @@ public class FlowScriptJsonContext {
      * @param owner    槽位定位信息
      * @return 脚本引用
      */
-    public ScriptKeyRef fromLegacyString(String metaType, String value, String owner) {
+    public FlowScriptRef fromLegacyString(String metaType, String value, String owner) {
         if (value == null || value.isBlank()) {
             return null;
         }
         if (looksLikeInlineScript(value)) {
-            return ScriptKeyRef.of(value);
+            return FlowScriptRef.of(value);
         }
-        return ScriptKeyRef.of(value, null);
+        return FlowScriptRef.of(value, null);
     }
 
     /**
@@ -215,7 +215,7 @@ public class FlowScriptJsonContext {
         if (snapshot != null && !snapshot.isBlank()) {
             return snapshot;
         }
-        ScriptKeyRef loaded = ScriptKeyRefContext.getInstance().load(key);
+        FlowScriptRef loaded = FlowScriptGatewayContext.getInstance().repository().load(key);
         if (loaded == null || loaded.content() == null || loaded.content().isBlank()) {
             throw FlowStateException.scriptContentMissing(key, owner);
         }

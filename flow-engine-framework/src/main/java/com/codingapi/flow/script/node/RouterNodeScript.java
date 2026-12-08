@@ -4,7 +4,7 @@ import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
 import com.codingapi.script.annotation.GroovyScript;
 import com.codingapi.script.annotation.ScriptMode;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.registry.ScriptRegistryContext;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
@@ -24,7 +24,7 @@ public class RouterNodeScript {
 
     @Getter
     @GroovyScript(type = FlowScriptTypes.ROUTER, mode = ScriptMode.REF)
-    private ScriptKeyRef script;
+    private FlowScriptRef script;
 
     /**
      * Legacy constructor: accepts a script key or historical inline content.
@@ -46,7 +46,7 @@ public class RouterNodeScript {
      * 默认节点脚本
      */
     public static RouterNodeScript defaultScript() {
-        return new RouterNodeScript(ScriptKeyRef.of(ScriptRegistryContext.getInstance().getRouterScript()));
+        return new RouterNodeScript(FlowScriptJsonContext.getInstance().fromLegacyString(FlowScriptTypes.ROUTER, ScriptRegistryContext.getInstance().getRouterScript(), "RouterNodeScript#default"));
     }
 
 }

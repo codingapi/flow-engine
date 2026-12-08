@@ -3,8 +3,6 @@ package com.codingapi.flow.script.ref;
 import com.codingapi.flow.script.request.GroovyScriptBind;
 import com.codingapi.flow.script.request.GroovyScriptRequest;
 import com.codingapi.flow.script.request.GroovyWorkflowRequest;
-import com.codingapi.script.context.ScriptMetadataContext;
-import com.codingapi.script.domain.ScriptMetadata;
 
 import java.util.List;
 import java.util.Map;
@@ -17,9 +15,8 @@ import java.util.Map;
  * {@code t_script_key.meta_type}。
  * <p>
  * 元数据从旧脚本行搬到代码：一个脚本都没建也能拿到方法名、返回类型、绑定与请求对象，
- * 编辑器 schema 与执行器共用同一份定义。{@link #ensureRegistered()} 是给无 Spring 容器
- * （framework 单测、程序化接入）的兜底；引入 starter 时由 {@code ScriptMetadataProvider}
- * 在启动阶段完成同一份注册（同 type 覆盖，幂等）。
+ * 编辑器 schema 与执行器共用同一份定义。框架只暴露 flow 元数据；由 infra-script 在启动阶段
+ * 映射为脚本库的 {@code ScriptMetadata} 并注册（同 type 覆盖，幂等）。
  */
 public final class FlowScriptTypes {
 
@@ -36,15 +33,16 @@ public final class FlowScriptTypes {
     public static final String ACTION_CUSTOM = "flow.action-custom";
     public static final String ACTION_REJECT = "flow.action-reject";
 
-    private static volatile boolean registered;
-
     private FlowScriptTypes() {
     }
 
     /**
      * 12 种脚本类型的执行元数据。
+     * <p>
+     * 返回 flow 自有元数据；由 infra-script 映射为脚本库的 {@code ScriptMetadata} 并注册，
+     * framework 不依赖脚本库元数据实现。
      */
-    public static List<ScriptMetadata> metadata() {
+    public static List<FlowScriptMetadata> metadata() {
         return List.of(
                 meta(ROUTER, String.class, GroovyScriptRequest.class, """
                         <strong>路由触发脚本</strong>
@@ -131,26 +129,8 @@ public final class FlowScriptTypes {
         );
     }
 
-    /**
-     * 无 Spring 容器时把元数据注册进内存上下文（幂等）。
-     */
-    public static void ensureRegistered() {
-        if (registered) {
-            return;
-        }
-        synchronized (FlowScriptTypes.class) {
-            if (registered) {
-                return;
-            }
-            for (ScriptMetadata metadata : metadata()) {
-                ScriptMetadataContext.getInstance().register(metadata);
-            }
-            registered = true;
-        }
-    }
-
-    private static ScriptMetadata meta(String type, Class<?> returnType, Class<?> requestType, String description) {
-        return ScriptMetadata.builder(type)
+    private static FlowScriptMetadata meta(String type, Class<?> returnType, Class<?> requestType, String description) {
+        return FlowScriptMetadata.builder(type)
                 .method("run")
                 .returnType(returnType)
                 .description(description)

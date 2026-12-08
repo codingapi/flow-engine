@@ -2,7 +2,7 @@ package com.codingapi.flow.action.actions;
 
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
@@ -42,7 +42,7 @@ public class DelegateAction extends BaseAction {
      */
     private int maxOperatorCount = -1;
 
-    public void setScriptRef(ScriptKeyRef ref) {
+    public void setScriptRef(FlowScriptRef ref) {
         this.script = ref == null ? null : new OperatorLoadScript(ref);
     }
 

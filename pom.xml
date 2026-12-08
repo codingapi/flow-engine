@@ -20,9 +20,9 @@
 
     <properties>
         <!-- 统一版本号（CI-Friendly Versions）：发版时必须用 -Drevision=x.y.z 指定正式版本 -->
-        <!-- 默认值 0.3.0-SNAPSHOT 仅用于本地开发构建；若发版时忘传 -Drevision，中央仓库会因 SNAPSHOT 直接拒绝发布 -->
-        <!-- issue #288 为行为变更（身份标识参与记录与判定），按中版本升级：0.2.x → 0.3.0 -->
-        <revision>0.3.0-SNAPSHOT</revision>
+        <!-- 默认值 0.4.0-SNAPSHOT 仅用于本地开发构建；若发版时忘传 -Drevision，中央仓库会因 SNAPSHOT 直接拒绝发布 -->
+        <!-- 0.4.0：脚本 REF + infra 拆分 + Gateway 下沉；开发期使用 SNAPSHOT -->
+        <revision>0.4.0-SNAPSHOT</revision>
 
         <!-- maven properties-->
         <maven.build.timestamp.format>yyyy-MM-dd HH:mm:ss</maven.build.timestamp.format>
@@ -85,6 +85,18 @@
             <dependency>
                 <groupId>com.codingapi.flow</groupId>
                 <artifactId>flow-engine-starter-infra</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.flow</groupId>
+                <artifactId>flow-engine-starter-infra-db</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.codingapi.flow</groupId>
+                <artifactId>flow-engine-starter-infra-script</artifactId>
                 <version>${project.version}</version>
             </dependency>
 
@@ -287,6 +299,8 @@
             <modules>
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
+                <module>flow-engine-starter-infra-db</module>
+                <module>flow-engine-starter-infra-script</module>
                 <module>flow-engine-example</module>
                 <module>flow-engine-framework</module>
                 <module>flow-engine-starter-api</module>
@@ -300,6 +314,8 @@
             <modules>
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
+                <module>flow-engine-starter-infra-db</module>
+                <module>flow-engine-starter-infra-script</module>
                 <module>flow-engine-framework</module>
                 <module>flow-engine-starter-api</module>
                 <module>flow-engine-starter-query</module>
@@ -352,6 +368,8 @@
             <modules>
                 <module>flow-engine-starter</module>
                 <module>flow-engine-starter-infra</module>
+                <module>flow-engine-starter-infra-db</module>
+                <module>flow-engine-starter-infra-script</module>
                 <module>flow-engine-framework</module>
                 <module>flow-engine-starter-api</module>
                 <module>flow-engine-starter-query</module>

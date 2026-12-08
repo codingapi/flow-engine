@@ -16,7 +16,7 @@ import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.script.node.OperatorMatchScript;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.script.request.GroovyWorkflowRequest;
 import com.codingapi.flow.strategy.node.FormFieldPermissionStrategy;
 import com.codingapi.flow.strategy.workflow.IWorkflowStrategy;
@@ -265,7 +265,7 @@ public class Workflow {
         workflow.setUpdatedTime(Long.parseLong((String) data.get("updatedTime")));
         workflow.setCreatedOperator(GatewayContext.getInstance().getFlowOperator(createOperator));
         workflow.setForm(FlowForm.fromMap((Map<String, Object>) data.get("form")));
-        ScriptKeyRef operatorCreateScript = FlowScriptJsonContext.getInstance()
+        FlowScriptRef operatorCreateScript = FlowScriptJsonContext.getInstance()
                 .fromJson(FlowScriptTypes.OPERATOR_MATCH, data.get("operatorCreateScript"),
                         "Workflow#operatorCreateScript");
         workflow.setOperatorCreateScript(new OperatorMatchScript(operatorCreateScript));

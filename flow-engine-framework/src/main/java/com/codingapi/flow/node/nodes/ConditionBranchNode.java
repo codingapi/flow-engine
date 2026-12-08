@@ -8,7 +8,7 @@ import com.codingapi.flow.node.NodeType;
 import com.codingapi.flow.script.node.ConditionScript;
 import com.codingapi.flow.script.ref.FlowScriptJsonContext;
 import com.codingapi.flow.script.ref.FlowScriptTypes;
-import com.codingapi.script.domain.ScriptKeyRef;
+import com.codingapi.flow.script.ref.FlowScriptRef;
 import com.codingapi.flow.session.FlowSession;
 import lombok.Setter;
 
@@ -83,7 +83,7 @@ public class ConditionBranchNode extends BaseFlowNode {
     public static ConditionBranchNode formMap(Map<String, Object> map) {
         ConditionBranchNode branchNode = BaseFlowNode.fromMap(map, ConditionBranchNode.class);
         Object script = map.get("script");
-        ScriptKeyRef ref = FlowScriptJsonContext.getInstance()
+        FlowScriptRef ref = FlowScriptJsonContext.getInstance()
                 .fromJson(FlowScriptTypes.CONDITION, script, "ConditionBranchNode#script");
         branchNode.conditionScript = new ConditionScript(ref);
         return branchNode;
