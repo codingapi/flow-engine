@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: codingapi/springboot-script
-          ref: 7a6a700
+          ref: 7a6a700bcba3ce8e02fae04b6369f1a940231300
           path: .ci/springboot-script
 
       - name: Install springboot-script
