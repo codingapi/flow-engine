@@ -38,8 +38,8 @@
         <commons-lang3.version>3.20.0</commons-lang3.version>
         <commons-crypto.version>1.2.0</commons-crypto.version>
         <codingapi.framework.version>17.3.4</codingapi.framework.version>
-        <!-- 新一代脚本框架：REF 字段 + 对象图批量存储（issue #324） -->
-        <codingapi.script.version>1.0-SNAPSHOT</codingapi.script.version>
+        <!-- 新一代脚本框架：REF 字段 + 对象图批量存储（0.0.1，中央仓库审核中；CI 固定上游提交安装） -->
+        <codingapi.script.version>0.0.1</codingapi.script.version>
 	</properties>
 
 	<dependencies>

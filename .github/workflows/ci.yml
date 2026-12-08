@@ -27,8 +27,8 @@ jobs:
           java-version: 17
           cache: maven
 
-      # 脚本 REF 模型依赖尚未发布到 Maven 中央仓库的 1.0-SNAPSHOT：
-      # 先检出上游固定提交并安装到本地仓库，保证 CI 可复现。
+      # 0.0.1 已提交到 Maven 中央仓库（审核中），审核期间可能暂不可解析：
+      # 先检出上游固定提交并以 -Drevision=0.0.1 安装到本地仓库，保证 CI 可复现。
       - name: Checkout springboot-script
         uses: actions/checkout@v4
         with:
@@ -37,7 +37,7 @@ jobs:
           path: .ci/springboot-script
 
       - name: Install springboot-script
-        run: mvn -q -f .ci/springboot-script/pom.xml install -DskipTests
+        run: mvn -q -f .ci/springboot-script/pom.xml install -DskipTests -Drevision=0.0.1
 
       # issue #326：framework 只允许依赖脚本 annotation，执行/存储必须经 Gateway 下沉到 infra-script。
       - name: Check framework dependency boundary
