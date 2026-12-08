@@ -216,9 +216,10 @@ request.getWorkflow()           // Workflow 对象（可访问 form/nodes 等）
 版本与删除：
 
 - **普通保存**（`saveWorkflow`，`creatable=false`）：已有 key 的脚本按 key 更新正文，不轮换 key；无 key 的新脚本创建。
-- **创建新版本**（`creatable=true`）：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，互不影响。
-- 删除流程/版本：`FlowScriptRefs.delete` → `FlowScriptRepositoryGateway.deleteByKeys`，重复删除幂等。
-- 孤儿清理暂不启用：当前与历史版本保留各自 key，不做 `sync(previous)` 级联删除；避免误删历史版本仍在引用的脚本。
+- **创建新版本**（`creatable=true`）：`FlowScriptRefs.copyForNewVersion` 把已有 key 的槽位换成「同正文、无 key」的新引用，再由 `save` 生成新 key；旧版本继续引用旧 key，本次保存不清理旧 key。
+- **孤儿清理**：普通保存后只删除「本流程保存前引用、保存后不再引用，且未被其他流程/版本引用」的 key；读取其他流程失败时保留全部候选行，宁可留存孤儿也不误删。
+- **删除流程/版本**：先删除流程与版本定义，再清理仅被本流程引用且未被其他流程/版本引用的 key；脚本行缺失时删除仍可完成，重复删除幂等。
+- **REPLACE 导入**：只替换流程/版本定义，不物理删除已有脚本行；旧 key 是否清理由上述引用检查决定。
 
 > `FlowScriptRefScanner` 直接扫描流程对象图并产出扁平化的 `FlowScriptRecord`，保存时交给 `FlowScriptRepositoryGateway.saveAll`；不依赖上游扫描器的对象图深度限制。
 

@@ -8,13 +8,13 @@
 
 ```
 mockKey 请求参数 → 存在且有效 → 使用对应 MockInstance 的 FlowService（内存沙箱）
-                → 不存在/失效 → 使用生产 FlowService
+                → 存在但失效 → 返回 mock.instance.notFound（禁止回落生产数据）
 
 operatorId 请求参数 → 存在 → 使用该 id 作为当前操作人
                    → 不存在 → UserContext.getInstance().current() 强转 IFlowOperator 取 userId
 ```
 
-- `mockKey` 经 `MockInstanceFactory.getInstance().getMockInstance(key)` 解析（见 [Mock 模式](./mock-mode.md)）。
+- `mockKey` 经 `MockInstanceFactory.getInstance().getRequiredMockInstance(key)` 解析；失效 key 显式报错，避免沙箱请求静默打到真实数据（见 [Mock 模式](./mock-mode.md)）。
 - `operatorId` 覆盖便于无登录态集成与测试（如 curl 直接带 `?operatorId=1`）。
 
 `operatorIdentity` 与 `operatorId` 对称（详见 [多身份参与](./operator-identity.md)），解析顺序为
@@ -70,7 +70,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | GET | `/api/cmd/workflow/load` | query `id` | `SingleResponse<JSONObject>` | 加载设计器 JSON，脚本字段为 `{key, content}` |
 | POST | `/api/cmd/workflow/save` | `JSONObject`（设计器 JSON） | `SingleResponse<JSONObject>` | 保存流程（带 `versionName` 时创建版本），返回回填 key 后的设计器 JSON |
 | POST | `/api/cmd/workflow/create` | — | `SingleResponse<JSONObject>` | 创建空流程（开始+结束节点，脚本字段为 `{key, content}`，不写脚本行） |
-| POST | `/api/cmd/workflow/import` | `{ "file": "<flow json>", "mode": "INCREMENTAL \| REPLACE" }` | `SingleResponse<String>` | 导入流程（默认增量），返回 workId |
+| POST | `/api/cmd/workflow/import` | `{ "file": "<flow json>", "mode": "INCREMENTAL \| REPLACE" }` | `SingleResponse<String>` | 导入流程（默认增量），返回 workId；REPLACE 只替换流程/版本定义，不物理删除旧脚本行 |
 | GET | `/api/cmd/workflow/export` | query `id` | 文件下载 | 导出流程 JSON |
 | POST | `/api/cmd/workflow/remove` | `IdRequest` | `Response` | 删除流程 |
 | POST | `/api/cmd/workflow/changeState` | `IdRequest` | `Response` | 启用/停用流程 |
@@ -82,6 +82,9 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | POST | `/api/cmd/workflow/mock` | — | `SingleResponse<String>` | 创建 Mock 沙箱，返回 mockKey（需流程管理员） |
 | POST | `/api/cmd/workflow/cleanMock` | `IdRequest` | `Response` | 清理 Mock 沙箱 |
 | GET | `/api/cmd/workflow/exists` | query `code` | `SingleResponse<Boolean>` | 判断流程编码是否存在 |
+
+- `load` 的 `id` 不存在时抛 `FlowNotFoundException.workflow(id)`，响应 errCode 为 `notFound.workflow.definition`，不再返回 200 + NPE 报文。
+- `save` 落库前递归校验节点：`id` 非空且全流程唯一（含 `blocks` 内嵌节点）；重复 id 返回 `validation.node.idDuplicate`。分支汇聚中复用的同一节点实例按对象身份放行。
 
 ## 4. 查询（`/api/query/record`）
 
@@ -132,7 +135,7 @@ public interface FlowRecordQueryService {
 
 | 方法 | 路径 | 参数 | 响应 | 说明 |
 |---|---|---|---|---|
-| GET | `/api/query/workflow/list` | `SearchRequest` | `MultiResponse<WorkflowEntity>` | 流程列表 |
+| GET | `/api/query/workflow/list` | `SearchRequest` | `MultiResponse<WorkflowEntity>` | 流程列表；`pageSize <= 0` 时按 20 查询 |
 | GET | `/api/query/workflow/options` | — | `MultiResponse<WorkflowOption>` | 流程下拉选项 |
 | GET | `/api/query/workflow/versions` | query `id`（workId） | `MultiResponse<WorkflowVersionOption>` | 流程版本列表 |
 | GET | `/api/query/workflow/permission/forceSync` | — | `SingleResponse<Boolean>` | 当前用户是否可执行「强制同步运行中实例」（仅流程管理员） |

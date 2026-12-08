@@ -27,6 +27,7 @@
 | `WorkflowService` | `WorkflowVersionRepository` + `WorkflowRepository` + `WorkflowRuntimeRepository` | 流程设计服务 Bean |
 | `FlowService` | `RepositoryHolderContextRegister`（仅保证顺序） | `new FlowService(RepositoryHolderContext.getInstance())`，业务入口 |
 | `FlowDelayTaskRunner` | `RepositoryHolderContextRegister` | `ApplicationRunner + DisposableBean`：启动时 `DelayTaskManager.getInstance().start(...)` 加载延迟任务，销毁时 `close()` |
+| `FlowExceptionHandlerResolver` | — | `HandlerExceptionResolver`（最高优先级）：沿 cause 链查找 `FlowException`，输出 `{ success:false, errCode, errMessage }`；非流程异常交回宿主解析器 |
 
 ## 3. Register 类（单例注入）
 

@@ -124,6 +124,7 @@ String title = FlowScriptRuntimeContext.getInstance()
 5. **运行时快照优先**：`WorkflowRuntime.toWorkflow()` 必须显式传入 `scripts` 快照，不能依赖线程缓存装载顺序。
 6. **Gateway fail-fast**：未引入 `flow-engine-starter-infra-script` 且未注册 Gateway 时，保存/执行直接给出明确错误，不使用空实现。
 7. **保存即创建/更新**：`create` 系列接口不写脚本行；`FlowScriptRefs.save` 对无 key 的 ref 创建、有 key 的 ref 更新；流程侧不产生 DRAFT。
+8. **清理按引用判定**：普通保存只清理本流程保存后不再引用、且未被其他流程/版本引用的 key；创建新版本轮换 key 时保留旧 key（历史版本仍引用）；删除流程先删定义，再清理仅本流程独占的 key；REPLACE 导入不物理删除旧脚本行。
 
 ## 相关测试
 

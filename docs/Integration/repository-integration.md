@@ -64,6 +64,7 @@ public interface WorkflowRepository {
     Workflow getByCode(String code);
     default void lockById(String id) {}   // 持久化仓储应实现数据库行锁，保证多实例下流程维度创建串行
     void delete(String id);
+    List<Workflow> findAll();              // 脚本归属检查需要全量流程定义
 }
 
 public interface WorkflowVersionRepository {
@@ -73,6 +74,7 @@ public interface WorkflowVersionRepository {
     void saveAll(List<WorkflowVersion> versionList);
     void save(WorkflowVersion workflowVersion);
     void delete(long id);
+    List<WorkflowVersion> findAll();       // 脚本归属检查需要全量版本定义
 }
 
 public interface WorkflowRuntimeRepository {
@@ -82,6 +84,8 @@ public interface WorkflowRuntimeRepository {
     void delete(WorkflowRuntime backup);
 }
 ```
+
+`findAll()` 只用于脚本归属判定：保存/删除流程时确认某个脚本 key 是否仍被其他流程或版本引用。自行实现这两个仓储时必须返回完整集合；读取失败时业务层会跳过清理并保留脚本行，但返回“不完整的空集合”会导致共享 key 被误判为孤儿。
 
 > **`WorkflowRepository.lockById`**：接口 javadoc 明确要求持久化实现使用数据库行锁（多实例部署需要）。JPA 实现 `WorkflowRepositoryImpl` 已实现；`WorkflowService.getOrCreateWorkflowRuntime` 通过 `@Transactional(REQUIRES_NEW)` + `lockById` 保证流程维度创建串行。
 

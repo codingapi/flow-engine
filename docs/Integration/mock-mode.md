@@ -22,9 +22,12 @@ POST /api/cmd/workflow/mock（需流程管理员）→ 返回 mockKey
 
 ```java
 public MockInstance create(FlowOperatorGateway flowOperatorGateway, WorkflowRepository workflowRepository);
-public MockInstance getMockInstance(String key);   // 访问即续期
-public void clear(String key);                     // 注销并 cancel 过期调度
+public MockInstance getMockInstance(String key);         // 访问即续期；key 不存在返回 null
+public MockInstance getRequiredMockInstance(String key); // key 不存在抛 mock.instance.notFound
+public void clear(String key);                           // 注销并 cancel 过期调度
 ```
+
+Controller 一律使用 `getRequiredMockInstance`：请求携带了 `mockKey` 就必须命中沙箱，失效时显式失败，不能回落到生产数据。
 
 ### 2.2 `MockInstance`（`mock/MockInstance.java`）
 

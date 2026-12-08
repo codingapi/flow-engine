@@ -144,6 +144,43 @@ public class WorkflowService {
     }
 
     /**
+     * 删除候选脚本 key 中没有被任何流程/版本引用的行（删除单个版本时使用）。
+     * <p>
+     * 解析失败时保留全部脚本行（宁可留存孤儿，不可误删他处仍在使用的脚本）。
+     */
+    private void deleteUnreferencedScripts(Set<String> candidateKeys) {
+        if (candidateKeys.isEmpty()) {
+            return;
+        }
+        Set<String> remaining = new LinkedHashSet<>(candidateKeys);
+        try {
+            remaining.removeAll(allReferencedScriptKeys());
+        } catch (RuntimeException exception) {
+            log.warn("Skip script cleanup because workflows cannot be resolved: {}", exception.getMessage());
+            return;
+        }
+        WorkflowGroovyScriptUtils.deleteGroovyScripts(remaining);
+    }
+
+    /**
+     * 全部流程定义与版本引用的脚本 key。
+     */
+    private Set<String> allReferencedScriptKeys() {
+        Set<String> keys = new LinkedHashSet<>();
+        for (Workflow workflow : workflowRepository.findAll()) {
+            if (workflow != null) {
+                keys.addAll(FlowScriptRefs.keys(workflow));
+            }
+        }
+        for (WorkflowVersion version : workflowVersionRepository.findAll()) {
+            if (version != null) {
+                keys.addAll(FlowScriptRefs.keys(version));
+            }
+        }
+        return keys;
+    }
+
+    /**
      * 删除候选脚本 key 中没有被任何其他流程/版本引用的行。
      * <p>
      * 解析其他流程失败时保留全部脚本行（宁可留存孤儿，不可误删他处仍在使用的脚本）。
@@ -240,8 +277,15 @@ public class WorkflowService {
         if (version != null && version.isCurrent()) {
             throw FlowExecutionException.removeWorkflowError();
         }
-        WorkflowGroovyScriptUtils.deleteScripts(version);
+        if (version == null) {
+            workflowVersionRepository.delete(versionId);
+            return;
+        }
+        // 与删除流程一致：先删版本定义，再清理该版本独占且未被其他流程/版本引用的脚本行。
+        Set<String> scriptKeys = new LinkedHashSet<>(FlowScriptRefs.keys(version));
         workflowVersionRepository.delete(versionId);
+        WorkflowGroovyScriptUtils.deleteJavaScripts(version);
+        deleteUnreferencedScripts(scriptKeys);
     }
 
 

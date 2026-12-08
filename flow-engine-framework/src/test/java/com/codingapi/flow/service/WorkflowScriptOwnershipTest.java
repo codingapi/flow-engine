@@ -189,6 +189,48 @@ class WorkflowScriptOwnershipTest {
         assertEquals(2, factory.workflowVersionRepository.findVersion(v1.getId()).size());
     }
 
+    /**
+     * 测试目标：删除单个版本时，只清理该版本独占的脚本行，不能删除其他流程仍在引用的 key。
+     * 前置条件：版本中的自定义动作引用另一个流程的脚本 key。
+     * 执行步骤：删除该版本。
+     * 期望断言：共享 key 保留，版本独占 key 被清理。
+     */
+    @Test
+    void shouldKeepSharedScriptsWhenDeletingVersion() {
+        MyFlowServiceFactory factory = new MyFlowServiceFactory();
+        Workflow owner = createWorkflow(factory, "workflow-version-owner", "共享脚本流程", false);
+        factory.workflowService.saveWorkflow(owner);
+
+        Set<String> ownerKeys = new HashSet<>(FlowScriptRefs.keys(owner));
+        assertFalse(ownerKeys.isEmpty());
+        String sharedKey = ownerKeys.iterator().next();
+        String sharedContent = TestScriptSupport.repository().load(sharedKey).content();
+
+        CustomAction customAction = CustomAction.defaultAction();
+        customAction.setId("version-custom-action");
+        Workflow deleting = createWorkflow(factory, "workflow-version-deleting", "待删版本流程", true,
+                customAction);
+        FlowScriptRefs.save(deleting);
+        customAction.setScriptRef(FlowScriptRef.of(sharedKey, sharedContent));
+
+        WorkflowVersion version = new WorkflowVersion(deleting);
+        version.disableVersion();
+        version.setVersionName("v-delete");
+        factory.workflowVersionRepository.save(version);
+
+        Set<String> versionKeys = new HashSet<>(FlowScriptRefs.keys(version));
+        assertTrue(versionKeys.contains(sharedKey), "版本必须引用共享脚本 key");
+
+        factory.workflowService.deleteVersion(version.getId());
+
+        assertNotNull(TestScriptSupport.repository().load(sharedKey),
+                "其他流程仍在引用的脚本行不能随版本删除");
+        versionKeys.stream()
+                .filter(key -> !key.equals(sharedKey))
+                .forEach(key -> assertNull(TestScriptSupport.repository().load(key),
+                        "版本独占脚本行必须被清理: " + key));
+    }
+
     private void assertAllRemoved(Set<String> keys, String retainedKey) {
         keys.stream()
                 .filter(key -> !key.equals(retainedKey))

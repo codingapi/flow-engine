@@ -157,11 +157,11 @@ IFlowAction#run
 
 | 子类 | 典型工厂方法与错误场景 |
 |---|---|
-| `FlowValidationException` | `fieldReadOnly`（字段只读）、`operatorCountExceeded(nodeId, max)`（超出最大可选人数）、`operatorOutOfRange`（超出可选范围）、`nextNodeOperatorEmpty(nodeId, nodeName, message)`（下一节点无审批人且配置为异常提示）、`required` 等 |
+| `FlowValidationException` | `fieldReadOnly`（字段只读）、`nodeIdRequired`（节点 id 为空）、`nodeIdDuplicated(nodeId)`（节点 id 重复）、`operatorCountExceeded(nodeId, max)`（超出最大可选人数）、`operatorOutOfRange`（超出可选范围）、`nextNodeOperatorEmpty(nodeId, nodeName, message)`（下一节点无审批人且配置为异常提示）、`required` 等 |
 | `FlowExecutionException` | `scriptExecutionError`、`routerNodeNotFound`、`operatorCountExceeded`、`invalidJumpTarget(nodeType)`、`errorTriggerLoop`、`subProcessLoop`、`addAuditOperatorAlreadyInTodo`、`reduceAuditSingleApprover`、`reduceAuditTargetNotFound` 等 |
 | `FlowStateException` | `repositoryNotRegistered`、`recordAlreadyDone`、`operatorNotMatch`、`workflowAlreadyDisable`、`recordNotSupportRevoke` 等 |
-| `FlowNotFoundException` | `workflow(workCode)`、`record(recordId)`、`node(nodeId)`、`operator(operatorId)`、`action(actionId)` |
+| `FlowNotFoundException` | `workflow(workCode)`、`record(recordId)`、`node(nodeId)`、`operator(operatorId)`、`action(actionId)`、`mockInstance(mockKey)` |
 | `FlowPermissionException` | `accessDenied(operation)` |
 | `WorkflowTransferException` | `invalidSchema()`、`unsupportedSchema()`、`scriptNotFound()`、`scriptTypeUnsupported()`、`replaceTargetNotFound()`（流程导入导出） |
 
-REST 层经 `LocaleMessageException` 统一转换为 `{ errCode, errMessage }` 响应。
+REST 层由 starter 的 `FlowExceptionHandlerResolver` 沿 cause 链查找 `FlowException`，统一转换为 `{ success:false, errCode, errMessage }`；异常被事务代理或仓储包装后仍保留原始错误码。
