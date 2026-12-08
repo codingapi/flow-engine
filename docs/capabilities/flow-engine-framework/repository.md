@@ -18,6 +18,7 @@ symbols:
   - DelayTaskRepository
   - UrgeIntervalRepository
   - NodeViewJavaScriptRepository
+  - SubProcessRepository
   - FlowReissueRepository
   - IRepositoryHolder
 content_hash: 057987ed8ab209759993dfc2792699ccdcd110a1c291ffd49fea7af09e1af895
@@ -49,7 +50,7 @@ content_hash: 057987ed8ab209759993dfc2792699ccdcd110a1c291ffd49fea7af09e1af895
 | `UrgeIntervalRepository` | 催办间隔配置的 CRUD |
 | `NodeViewJavaScriptRepository` | 节点视图 JS 脚本的 CRUD |
 | `SubProcessRepository` | 子流程执行记录的 CRUD（子流程聚合持久化依赖） |
-| `FlowReissueRepository` | 二次发起来源记录与关系查询（issue #272） |
+| `FlowReissueRepository` | 二次发起来源记录与关系查询 |
 
 ### IRepositoryHolder
 

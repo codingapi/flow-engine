@@ -44,7 +44,7 @@ content_hash: ba840560c9bb583f5447203a5bcaf8cc8d619cc3d6ac1f9151d3d2ef273fac1a
 
 ### 业务扩展
 
-`NodeViewJavaScriptRepository` 框架层无默认实现，业务项目需自行实现并注册为 Spring Bean（参考 `flow-engine-example` 中的 `NodeViewJavaScriptRepositoryImpl`），否则脚本仅存在于内存缓存。
+`NodeViewJavaScriptRepository` 框架层无默认实现。使用 `flow-engine-starter` 时必须由业务项目实现并注册为 Spring Bean（参考 `flow-engine-example` 中的 `NodeViewJavaScriptRepositoryImpl`），否则自动配置无法启动；直接使用 framework 且不注册实现时，脚本只存在于 15 分钟内存缓存。
 
 ## 使用实例
 

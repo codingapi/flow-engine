@@ -30,7 +30,7 @@ public interface FlowOperatorGateway {
 引擎所有「按 id 取用户 / 批量取用户」的请求都汇聚到这个接口。**框架不提供默认实现**（`flow-engine-starter-infra-db` 也不提供），必须由业务方提供一个 Spring Bean。
 
 > 同一人员以多个身份参与流程时（例如同时隶属两个部门），`get(OperatorKey)` 与 `findByKeys(List<OperatorKey>)` 必须返回身份匹配的操作者。
-> 接口不再提供忽略身份的默认重载，避免下游编译通过但运行期丢失身份。迁移说明见 [多身份参与](./operator-identity.md) 3.2。
+> 身份由 `OperatorKey` 显式携带；`get(long)` / `findByIds(List<Long>)` 只是默认身份的便捷重载。详见 [多身份参与](./operator-identity.md) 3.2。
 
 ### 1.2 `IFlowOperator`（流程操作人）
 
@@ -49,7 +49,7 @@ public interface IFlowOperator extends IUser {
     boolean isFlowManager();                               // 流程管理员可强制干预流程
     IFlowOperator forwardOperator(GroovyScriptRequest request); // 转交审批人；无需转交返回 null
 
-    /** 身份标识，空串表示默认身份（default 方法，存量实现无需改动） */
+    /** 身份标识，空串表示默认身份（default 方法，需要多身份时覆盖） */
     default String getIdentity() {
         return OperatorIdentity.DEFAULT.value();
     }

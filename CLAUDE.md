@@ -12,9 +12,12 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 |------|------|
 | `flow-engine-framework` | 核心工作流引擎框架（节点/动作/策略/脚本/服务） |
 | `flow-engine-starter` | Spring Boot 自动配置入口 |
-| `flow-engine-starter-api` | REST API 层 |
-| `flow-engine-starter-infra` | 持久化层（JPA 实体、仓储实现） |
-| `flow-engine-starter-query` | 查询层 |
+| `flow-engine-starter-interface` | 接口层父模块（聚合 `api` / `query`） |
+| `flow-engine-starter-interface/api` | REST API 层（artifactId `flow-engine-starter-api`） |
+| `flow-engine-starter-infra` | 基础设施父模块（聚合 `db` / `script`） |
+| `flow-engine-starter-infra/db` | 持久化层（JPA 实体、仓储实现） |
+| `flow-engine-starter-infra/script` | 脚本执行/存储 Gateway 实现（`t_script_key`） |
+| `flow-engine-starter-interface/query` | 查询层（artifactId `flow-engine-starter-query`） |
 | `flow-engine-example` | 示例应用 |
 
 ### 框架层包结构
@@ -68,9 +71,9 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 
 ### API 模块划分
 
-- **命令操作**：`flow-engine-starter-api` — `FlowRecordController`（`/api/cmd/record`：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset）、`WorkflowController`（`/api/cmd/workflow`：流程设计 CRUD 及导入导出）与 `NodeViewJavaScriptController`（`/api/cmd/node-view`：节点视图脚本 getScript / save）
-- **查询**：`flow-engine-starter-query` — `FlowRecordQueryController`（`/api/query/record`：list / todo / done / notify）与 `WorkflowQueryController`（`/api/query/workflow`：list / options / versions）
-- **持久化**：`flow-engine-starter-infra` — JPA 实体与仓储实现（含达梦方言）
+- **命令操作**：`flow-engine-starter-api` — `FlowRecordController`（`/api/cmd/record`：create / action / revoke / delete / urge / detail / processNodes / subProcess/reset / reissue / forceSync）、`WorkflowController`（`/api/cmd/workflow`：流程设计 CRUD 及导入导出）与 `NodeViewJavaScriptController`（`/api/cmd/node-view`：节点视图脚本 getScript / save）
+- **查询**：`flow-engine-starter-query` — `FlowRecordQueryController`（`/api/query/record`：list / todo / done / notify / running）与 `WorkflowQueryController`（`/api/query/workflow`：list / options / versions / permission/forceSync）
+- **持久化**：`flow-engine-starter-infra/db` — JPA 实体与仓储实现（含达梦方言）；`flow-engine-starter-infra/script` — 脚本 Gateway 实现
 
 ## 常用命令
 
@@ -174,8 +177,9 @@ cd flow-engine-example && mvn spring-boot:run
 ```java
 package com.codingapi.flow.script;
 
-import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
-import com.codingapi.springboot.script.GroovyScript;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -187,18 +191,11 @@ class ScriptRuntimeContextTest {
     @Test
     void should_execute_groovy_script() {
         // given
-        String script = "def run(abc){return 1}";
-        String key = FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey();
-        GroovyScript groovyScript = GroovyScript
-                .builder(key)
-                .script(script)
-                .method("run")
-                .returnType(Integer.class)
-                .requests(Map.of("abc", Integer.class))
-                .build();
+        FlowScriptRef ref = FlowScriptRef.of("def run(abc){return 1}");
 
         // when
-        int value = groovyScript.invoke(1);
+        int value = FlowScriptRuntimeContext.getInstance()
+                .invoke(FlowScriptTypes.SUB_PROCESS, ref, Map.of(), 1);
 
         // then
         assertEquals(1, value);

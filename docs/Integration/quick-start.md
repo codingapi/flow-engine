@@ -15,14 +15,14 @@
         <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
-    <!-- JPA 仓储实现（提供 11 张 t_flow_* 表与仓储 Bean） -->
+    <!-- JPA 仓储实现（提供 12 张 t_flow_* 表与仓储 Bean） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-infra-db</artifactId>
         <version>0.4.0-SNAPSHOT</version>
     </dependency>
 
-    <!-- 脚本执行/存储 Gateway 实现（t_script_key，0.4.0 拆分） -->
+    <!-- 脚本执行/存储 Gateway 实现（t_script_key） -->
     <dependency>
         <groupId>com.codingapi.flow</groupId>
         <artifactId>flow-engine-starter-infra-script</artifactId>

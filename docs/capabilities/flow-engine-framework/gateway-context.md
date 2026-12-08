@@ -42,7 +42,7 @@ public interface FlowOperatorGateway {
 }
 ```
 
-> 参与人统一由 `OperatorKey` 表达，批量查询允许同一人员对应多个身份。接口不提供忽略身份的重载；
+> 参与人统一由 `OperatorKey` 表达，批量查询允许同一人员对应多个身份。核心方法按 `OperatorKey` 实现；
 > 默认身份便捷方法 `get(long)` / `findByIds(List<Long>)` 内部转换为 `OperatorKey.ofDefault(...)`。
 > 详见 [多身份参与](../../Integration/operator-identity.md) 3.2。
 

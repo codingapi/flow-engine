@@ -61,7 +61,7 @@ content_hash: 42b4c00cdcb8aac4c1695f7d503b1ec953ab4ea3b3f92067e2312c31ea9d4a69
 | `FlowScriptMetadata` | 脚本执行元数据（type/method/returnType/binds/requests） | `flow-engine-framework/.../script/ref/FlowScriptMetadata.java` |
 | `FlowScriptTypes` | 12 类脚本的 `metaType` 与元数据 | `flow-engine-framework/.../script/ref/FlowScriptTypes.java` |
 | `FlowScriptJsonContext` | key/ref 换算；`fromJson` 失败语义；内联正文判定 | `flow-engine-framework/.../script/ref/FlowScriptJsonContext.java` |
-| `FlowScriptRefs` | 保存、版本复制、删除、快照、持久化断言、草稿物化 | `flow-engine-framework/.../script/ref/FlowScriptRefs.java` |
+| `FlowScriptRefs` | 保存、版本复制、删除、快照、持久化断言 | `flow-engine-framework/.../script/ref/FlowScriptRefs.java` |
 | `FlowScriptRefScanner` | 对象图槽位扫描（含 owner，不依赖脚本库扫描器） | `flow-engine-framework/.../script/ref/FlowScriptRefScanner.java` |
 | `FlowScriptExecutorGateway` | 执行端口 | `flow-engine-framework/.../gateway/FlowScriptExecutorGateway.java` |
 | `FlowScriptRepositoryGateway` | 存储端口（load/save/saveAll/delete/metaTypeOf） | `flow-engine-framework/.../gateway/FlowScriptRepositoryGateway.java` |
@@ -84,7 +84,7 @@ String content = ScriptRegistryContext.getInstance().getRouterScript();
 RouterNodeScript script = new RouterNodeScript(FlowScriptRef.of(content));
 ```
 
-`IScriptRegistry` 的新契约返回**脚本正文**；0.4.0 为旧实现保留兼容：返回值是裸 key 时按 key-only ref 处理，保存/执行时从脚本表补齐正文。
+`IScriptRegistry` 返回**脚本正文**；兼容返回值是裸 key 的既有实现：按 key-only ref 处理，保存/执行时从脚本表补齐正文。
 
 ### 保存流程定义
 
@@ -104,7 +104,7 @@ Workflow workflow = Workflow.formJson(json, groovyScripts);     // 导入/运行
 String designJson = workflow.toDesignJson();                    // 设计器：{key, content}
 ```
 
-`fromJson` 接受字符串 key、历史内联正文或 `{key, content}`；key 缺正文时 fail-fast。`FlowScriptRef` 没有 getter，**禁止直接交给 fastjson**（会得到 `{"new":false}`）。
+`fromJson` 接受字符串 key、内联正文或 `{key, content}`；key 缺正文时 fail-fast。`FlowScriptRef` 没有 getter，**禁止直接交给 fastjson**（会得到 `{"new":false}`）。
 
 ### 执行
 
@@ -129,6 +129,6 @@ String title = FlowScriptRuntimeContext.getInstance()
 
 - `FlowScriptJsonContextTest`：两种视图、fastjson 兼容、key 缺正文 fail-fast。
 - `FlowScriptRefsTest`：批量保存、正文保护、共享引用、版本复制换 key。
-- `ScriptRegistryCompatibilityTest`：旧自定义 registry 返回 key 的兼容。
+- `ScriptRegistryCompatibilityTest`：自定义 registry 返回裸 key 的兼容。
 - `WorkflowScriptRefServiceTest`：流程定义持久化只写 key、保存轮换 key、运行时快照隔离、条件分支深层脚本扫描。
 - `WorkflowTransferServiceTest`：导入导出兼容 key + `groovyScripts`。

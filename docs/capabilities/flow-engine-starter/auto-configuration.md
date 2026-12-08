@@ -16,7 +16,7 @@ content_hash: cead1cab34f0a1357e650ae764b4f008247c530ad9b4eff0cd0ffeb9c93d44e3
 提供流程引擎的 Spring Boot 自动配置能力，解决以下问题：
 
 - **零配置启动**：引入 `flow-engine-starter` 依赖后自动注册流程引擎的核心 Bean
-- **模块化配置**：四个模块各自有独立的 `AutoConfiguration`，职责清晰
+- **模块化配置**：starter、api、query、infra-db、infra-script 各自有独立的 `AutoConfiguration`，职责清晰
 - **仓储上下文注册**：自动注册 `RepositoryHolderContext`，将各 Repository 实现注入到框架层
 
 ## 如何使用
@@ -65,10 +65,10 @@ content_hash: cead1cab34f0a1357e650ae764b4f008247c530ad9b4eff0cd0ffeb9c93d44e3
 @Component
 public class MyFlowOperatorGateway implements FlowOperatorGateway {
     @Override
-    public IFlowOperator get(long userId) { /* ... */ }
+    public IFlowOperator get(OperatorKey key) { /* ... */ }
 
     @Override
-    public List<IFlowOperator> findByIds(List<Long> ids) { /* ... */ }
+    public List<IFlowOperator> findByKeys(List<OperatorKey> keys) { /* ... */ }
 }
 
 // 3. 自动注入 FlowService

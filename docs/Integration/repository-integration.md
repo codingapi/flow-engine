@@ -11,15 +11,18 @@
 ```java
 public interface IRepositoryHolder {
     SubProcessRepository getSubProcessRepository();
+    FlowReissueRepository getFlowReissueRepository();
     WorkflowService getWorkflowService();
     FlowRecordService getFlowRecordService();
     FlowOperatorGateway getFlowOperatorGateway();
     FlowDelayTriggerService createDelayTriggerService(DelayTask task);
     FlowActionService createFlowActionService(FlowSession flowSession);
     FlowService createFlowService();
+
     FlowRecord getRecordById(long recordId);
-    List<IFlowOperator> findOperatorByIds(List<Long> ids);
-    IFlowOperator getOperatorById(long id);
+    IFlowOperator getOperatorByKey(OperatorKey key);
+    List<IFlowOperator> findOperatorsByKeys(List<OperatorKey> keys);
+
     void saveDelayTask(DelayTask delayTask);
     void deleteDelayTask(DelayTask delayTask);
     void saveRecords(List<FlowRecord> flowRecords);
@@ -33,8 +36,11 @@ public interface IRepositoryHolder {
     void saveUrgeInterval(UrgeInterval interval);
     UrgeInterval getLatestUrgeInterval(String processId, long recordId);
     List<DelayTask> findDelayTasks();
+
     void saveOperatorAssignment(String processId, String nodeId, List<Long> operatorIds);
     List<Long> findAssignedOperatorIds(String processId, String nodeId);
+    void saveOperatorAssignments(String processId, String nodeId, List<OperatorKey> operators);
+    List<OperatorKey> findAssignedOperators(String processId, String nodeId);
 }
 ```
 
@@ -43,7 +49,7 @@ public interface IRepositoryHolder {
 | 实现 | 场景 | 说明 |
 |---|---|---|
 | `RepositoryHolderContext`（`context/` 包，单例） | 生产 | 由 starter 的 `RepositoryHolderContextRegister` 注册 8 个依赖；操作人读取委托 `GatewayContext`；记录保存委托 `FlowRecordService` |
-| `MockRepositoryHolder`（`mock/` 包） | Mock 沙箱 | 构造时 new 出 9 个内存仓储 + `FlowRecordService`/`WorkflowService`，每个 Mock 实例独立一份（见 [Mock 模式](./mock-mode.md)） |
+| `MockRepositoryHolder`（`mock/` 包） | Mock 沙箱 | 构造时 new 出 10 个内存仓储 + `FlowRecordService`/`WorkflowService`，每个 Mock 实例独立一份（见 [Mock 模式](./mock-mode.md)） |
 
 ## 2. 仓储接口（13 个）
 
@@ -98,6 +104,7 @@ public interface FlowRecordRepository {
 public interface FlowTodoRecordRepository {
     void saveAll(List<FlowTodoRecord> margeRecords);
     FlowTodoRecord getByTodoKey(String key);
+    List<FlowTodoRecord> findByKeys(List<String> keys);
     void delete(FlowTodoRecord margeRecord);
     void save(FlowTodoRecord margeRecord);
 }
@@ -116,6 +123,8 @@ public interface FlowTodoMergeRepository {
 public interface FlowOperatorAssignmentRepository {
     void save(String processId, String nodeId, List<Long> operatorIds);   // 幂等，已存在则覆盖
     List<Long> findOperatorIds(String processId, String nodeId);          // 不存在时返回空列表
+    void saveOperators(String processId, String nodeId, List<OperatorKey> operators); // 含身份
+    List<OperatorKey> findOperators(String processId, String nodeId);                  // 含身份
 }
 
 /** 节点视图 JS 持久化（⚠️ infra 不提供实现，必须由业务方提供） */
@@ -153,7 +162,7 @@ public interface UrgeIntervalRepository {
     void save(UrgeInterval urgeInterval);
 }
 
-/** 二次发起来源记录（issue #272） */
+/** 二次发起来源记录 */
 public interface FlowReissueRepository {
     void save(FlowReissueRecord record);
     List<FlowReissueRecord> findBySourceRecordId(long sourceRecordId);
@@ -219,18 +228,18 @@ Spring Data 仓储接口位于 `jpa/` 包，全部继承外部 `FastRepository`�
 
 ## 5. 脚本持久化（由 `springboot-script-starter` 提供）
 
-流程定义的脚本字段是 `ScriptKeyRef`（key + content），落库 JSON 只写 key，正文统一存 `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`）。
+流程定义的脚本字段是 `FlowScriptRef`（key + content），落库 JSON 只写 key，正文统一存 `t_script_key`（`id` / `meta_type` / `content` / `update_time` / `status`）。
 
 | 事项 | 提供方 | 接入方式 |
 |---|---|---|
 | `t_script_key` 实体与 JDBC 仓储 | `springboot-script-starter` | 引入 starter 后自动装配并注册到 `ScriptKeyRefContext` |
-| 元数据（12 类脚本） | `flow-engine-starter` | `ScriptMetadataProvider` Bean 注册 `FlowScriptTypes.metadata()` |
-| key 规则 | `flow-engine-starter` | 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
+| 元数据（12 类脚本） | `flow-engine-starter-infra-script` | `ScriptMetadataProvider` Bean 注册 `FlowScriptTypes.metadata()` |
+| key 规则 | `flow-engine-starter-infra-script` | 注册 18 字符 key 生成器（默认生成器是 32 位 UUID） |
 | REST | `springboot-script-starter` | `/api/script`；兼容 `/api/groovy-script/*` |
 
-升级脚本见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)。旧 `t_groovy_script` / `t_groovy_script_temp` 保留只读，不删除；临时脚本迁移为 `READY`。
+表结构见 [0.4.0-script-ref.sql](./sql/0.4.0-script-ref.sql)。流程侧只读写 `t_script_key`；`t_groovy_script` / `t_groovy_script_temp` 仅保留历史数据。
 
-**不再需要**业务方实现 `GroovyScriptRepository` / `TempGroovyScriptRepository`。
+业务方无需实现 `GroovyScriptRepository` / `TempGroovyScriptRepository`。
 
 ## 6. 替换存储
 

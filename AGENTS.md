@@ -39,7 +39,7 @@ Flow Engine 是一个企业级工作流引擎，基于 Java 17 和 Spring Boot 3
 
 ### 服务编排模式（FlowService）
 
-`FlowService`（`flow-engine-framework/.../service/FlowService.java`）是 `@Transactional` 业务入口，共 10 个入口方法（detail / processNodes / create / action / revoke / delete / urge / resetSubProcess / reissue / forceSync）。**每个流程操作对应一个独立的 `FlowXxxService`**（`FlowCreateService` / `FlowActionService` / `FlowRevokeService` / `FlowDeleteService` / `FlowUrgeService` / `FlowDetailService` / `FlowProcessNodeService` / `FlowSubProcessResetService` / `FlowSubProcessResultService` / `FlowDelayTriggerService` / `OperatorAssignmentService` 等），通过 `IRepositoryHolder` 注入依赖，且每次操作前调用 `FlowOperatorLocalThreadCache.getInstance().clear()` 与 `FlowRuntimeScriptLocalCache` 清理线程缓存。新增流程操作应沿用此模式：新建 `FlowXxxService(request, repositoryHolder)`，并在 `FlowService` 暴露一个入口方法。
+`FlowService`（`flow-engine-framework/.../service/FlowService.java`）是 `@Transactional` 业务入口，共 10 个入口方法（detail / processNodes / create / action / revoke / delete / urge / resetSubProcess / reissue / forceSync）。**每个流程操作对应一个独立的 `FlowXxxService`**（`FlowCreateService` / `FlowActionService` / `FlowRevokeService` / `FlowDeleteService` / `FlowUrgeService` / `FlowDetailService` / `FlowProcessNodeService` / `FlowSubProcessResetService` / `FlowSubProcessResultService` / `FlowReissueService` / `FlowForceSyncService` / `FlowDelayTriggerService` / `OperatorAssignmentService` 等），通过 `IRepositoryHolder` 注入依赖，且每次操作前调用 `FlowOperatorLocalThreadCache.getInstance().clear()` 与 `FlowRuntimeScriptLocalCache` 清理线程缓存。新增流程操作应沿用此模式：新建 `FlowXxxService(request, repositoryHolder)`，并在 `FlowService` 暴露一个入口方法。
 
 ### 仓储持有者（IRepositoryHolder）
 
@@ -67,7 +67,7 @@ REST 层通过请求参数 `mockKey` 分流到 Mock 实例（见 `FlowRecordCont
 
 ### 事件（IFlowEvent + FlowEventPublisher）
 
-12 种事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销（`FlowRecordRevokeEvent`）/ 删除（`FlowRecordDeleteEvent`）/ 子流程重置（`FlowSubProcessResetEvent`）/ 减签（`FlowRecordReduceAuditEvent`）/ 二次发起（`FlowRecordReissueEvent`）/ 保存（`FlowRecordSaveEvent`，由 `FlowRecordSaveService.saveAll()` 按实际落库记录逐条推送）/ 强制同步（`FlowRecordForceSyncEvent`，每个被同步实例一条）。操作完成后用 `FlowEventPublisher.push(event)` 推送（**禁止**直接调用 `EventPusher`）；引入 starter 时由 `SpringFlowEventPublisher` 保证「事务提交后投递 + 按 `eventKey()`（默认 processId）分区串行」，未注册实现时自动回退 `EventPusher`。记录类事件携带 `FlowRecord` + `mock` 标记，重置事件携带新旧聚合组快照。外部可用 Spring `@EventListener` 订阅。
+12 种事件：开始 / 待办 / 已办 / 完成 / 催办 / 撤销（`FlowRecordRevokeEvent`）/ 删除（`FlowRecordDeleteEvent`）/ 子流程重置（`FlowSubProcessResetEvent`）/ 减签（`FlowRecordReduceAuditEvent`）/ 二次发起（`FlowRecordReissueEvent`）/ 保存（`FlowRecordSaveEvent`，由 `FlowRecordSaveService.saveAll()` 按实际落库记录逐条推送）/ 强制同步（`FlowRecordForceSyncEvent`，每个被同步实例一条）。操作完成后用 `FlowEventPublisher.push(event)` 推送（**禁止**直接调用 `EventPusher`）；引入 starter 时由 `SpringFlowEventPublisher` 保证「事务提交后投递 + 按 `eventKey()`（记录类事件取 processId，子流程重置取主流程 id）分区串行」，未注册实现时自动回退 `EventPusher`。记录类事件携带 `FlowRecord` + `mock` 标记，重置事件携带新旧聚合组快照。外部可用 Spring `@EventListener` 订阅。
 
 ### API 模块划分
 
@@ -184,8 +184,9 @@ cd flow-engine-example && mvn spring-boot:run
 ```java
 package com.codingapi.flow.script;
 
-import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
-import com.codingapi.springboot.script.GroovyScript;
+import com.codingapi.flow.script.ref.FlowScriptRef;
+import com.codingapi.flow.script.ref.FlowScriptTypes;
+import com.codingapi.flow.script.runtime.FlowScriptRuntimeContext;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -197,18 +198,11 @@ class ScriptRuntimeContextTest {
     @Test
     void should_execute_groovy_script() {
         // given
-        String script = "def run(abc){return 1}";
-        String key = FlowIDGeneratorGatewayContext.getInstance().generateFlowScriptKey();
-        GroovyScript groovyScript = GroovyScript
-                .builder(key)
-                .script(script)
-                .method("run")
-                .returnType(Integer.class)
-                .requests(Map.of("abc", Integer.class))
-                .build();
+        FlowScriptRef ref = FlowScriptRef.of("def run(abc){return 1}");
 
         // when
-        int value = groovyScript.invoke(1);
+        int value = FlowScriptRuntimeContext.getInstance()
+                .invoke(FlowScriptTypes.SUB_PROCESS, ref, Map.of(), 1);
 
         // then
         assertEquals(1, value);

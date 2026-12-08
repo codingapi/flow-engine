@@ -57,6 +57,3 @@ new OperatorAssignmentService(session).assign(flowRecord.getProcessId(),
 // 判定节点是否已设定（PassAction / InitiatorSelectNodeService）
 boolean assigned = new OperatorAssignmentService(flowSession).hasAssignment(node.getId());
 ```
-
-> 该类在 issue #311 P4 由「静态工具类 + `validateAndSave(baseSession, processId, operatorSelectMap)`」改为构造注入的对象：
-> 会话是它唯一的依赖，`processId` 与选择集合随调用传入。旧写法已不存在。

@@ -1,17 +1,15 @@
 -- =============================================================================
--- flow-engine 0.3.0 升级脚本：脚本 REF 模型（issue #324）
+-- flow-engine 脚本 REF 模型：数据库结构
 -- =============================================================================
--- 背景：
---   流程定义中的脚本字段由「String key」升级为业务对象上的 ScriptKeyRef（key + content），
---   落库 JSON 仍然只写 key；脚本正文统一存放到 t_script_key（由 springboot-script-starter
---   提供仓储与实体）。旧 t_groovy_script / t_groovy_script_temp 保留只读，不做删除，
---   便于回滚与人工核对。
+-- 用途：
+--   流程定义中的脚本字段是 FlowScriptRef（key + content），落库 JSON 只写 key；
+--   脚本正文统一存放到 t_script_key（由 springboot-script-starter 提供仓储与实体）。
+--   t_groovy_script / t_groovy_script_temp 仅保留历史数据。
 --
--- 兼容性：
+-- 结构说明：
 --   1. t_flow_workflow / t_flow_workflow_version 的 nodes/strategies/operatorCreateScript
 --      结构不变（仍是 key），无需迁移流程定义。
---   2. 旧临时脚本在升级时一律迁成 READY：草稿清理器按状态 + 时间删除，不看业务引用，
---      若迁成 DRAFT，仍在被流程定义引用的脚本会在 TTL 后被误删。
+--   2. 迁移脚本一律写入 READY：草稿清理器按状态 + 时间删除，不看业务引用。
 --   3. 表名、列名与 springboot-script-infra 的 ScriptKeyRefEntity 一致；ddl-auto=update
 --      的环境会自动建表，本脚本用于手工管理表结构的生产环境。
 -- =============================================================================
@@ -63,7 +61,7 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- 3. 迁移临时脚本（t_groovy_script_temp）
 -- -----------------------------------------------------------------------------
--- 注意：必须迁成 READY，见文件头兼容性第 2 条。
+-- 注意：必须迁成 READY，见文件头结构说明第 2 条。
 INSERT INTO t_script_key (id, meta_type, content, update_time, status)
 SELECT id,
        CONCAT('flow.', type_two),
@@ -76,7 +74,7 @@ SELECT id,
 
 
 -- -----------------------------------------------------------------------------
--- 4. 升级后自检
+-- 4. 结构自检
 -- -----------------------------------------------------------------------------
 -- 4.1 行数核对：t_script_key 应覆盖两张旧表的并集（按 id 去重）
 -- SELECT (SELECT COUNT(DISTINCT id) FROM t_groovy_script)
@@ -102,5 +100,5 @@ SELECT id,
 -- -----------------------------------------------------------------------------
 -- 5. 回滚
 -- -----------------------------------------------------------------------------
--- 回滚只需保留旧表并让旧版本程序继续使用 t_groovy_script / t_groovy_script_temp；
--- t_script_key 可保留（新代码回滚后不读取），确认无引用后再手工 DROP。
+-- 如需回退到旧表结构，保留 t_groovy_script / t_groovy_script_temp 即可；
+-- t_script_key 确认无引用后再手工 DROP。

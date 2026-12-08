@@ -71,7 +71,7 @@ def run(request){
 
 ## 子流程查看主流程历史
 
-`SubProcessStrategy.showParentProcessRecords` 控制子流程参与人能否在节点记录中查看主流程历史，默认关闭（存量历史流程定义同样保持关闭，不自动开启）：
+`SubProcessStrategy.showParentProcessRecords` 控制子流程参与人能否在节点记录中查看主流程历史，默认关闭（流程定义未配置时保持关闭）：
 
 - 开启后，查询子流程节点记录会递归拼接可见的祖先流程历史、对应子流程聚合节点以及当前子流程实际记录。
 - 主流程历史严格沿持久化 `fromId` 链回溯，仅展示到触发当前子流程为止的实际路径，不执行主流程未来节点推演，也不展开无关分支。
@@ -79,13 +79,13 @@ def run(request){
 - 拼接的祖先流程节点统一返回 `ProcessNode.parentProcessRecord=true`，当前子流程节点为 `false`，供展示层区分记录来源。
 - 开关开启时主流程历史包含审批人和审批意见，因此应由流程设计者按数据可见性要求显式配置。
 
-## 子流程数据重置（issue #219）
+## 子流程数据重置
 
 子流程汇聚放行后、下游审批发现数据有误时，可对**已完成的子流程聚合记录**执行退回重走。重置是**独立接口**（不属于常规审批动作），能力完全由业务配置控制：
 
 ### 能力开关（子流程节点配置）
 
-`SubProcessStrategy` 新增 `resettable` 布尔配置，**默认关闭**。仅当子流程节点开启该能力时，其汇聚完成后的下游待办记录才具备重置能力，`/api/cmd/record/subProcess/reset` 接口才允许调用；未开启时接口直接拒绝。历史流程定义无该字段时按关闭处理（`fromMap` 兼容）。
+`SubProcessStrategy` 提供 `resettable` 布尔配置，**默认关闭**。仅当子流程节点开启该能力时，其汇聚完成后的下游待办记录才具备重置能力，`/api/cmd/record/subProcess/reset` 接口才允许调用；未开启时接口直接拒绝。流程定义无该字段时按关闭处理（`fromMap` 兼容）。
 
 ### 接口与定位方式
 
@@ -119,12 +119,12 @@ def run(request){
 
 ### 可见性（详情标识字段）
 
-重置不是节点动作，不出现在动作列表中。流程详情 `FlowContent` 新增 `resetSubProcess` 布尔标识：当前待办位于「开启重置能力、已汇聚完成」的子流程的**锁定合并节点**上时为 `true`（更深层下游节点为 `false`）。前端解析到该标识即可自行提供重置交互（呈现方式由使用方决定，不限定于操作列）；节点视图中新旧聚合组同时呈现，`ProcessNode.SubProcessBody.superseded` 与 `SubProcessInstanceBody.inherited/sourceProcessId` 供前端区分。
+重置不是节点动作，不出现在动作列表中。流程详情 `FlowContent` 提供 `resetSubProcess` 布尔标识：当前待办位于「开启重置能力、已汇聚完成」的子流程的**锁定合并节点**上时为 `true`（更深层下游节点为 `false`）。前端解析到该标识即可自行提供重置交互（呈现方式由使用方决定，不限定于操作列）；节点视图中新旧聚合组同时呈现，`ProcessNode.SubProcessBody.superseded` 与 `SubProcessInstanceBody.inherited/sourceProcessId` 供前端区分。
 
 ### 数据结构兼容性
 
-- `SubProcessRecord` 新增 `superseded` 标记、`Instance` 新增 `inherited`/`sourceProcessId` 字段，均为纯增量：持久化实例 JSON 由 fastjson2 按字段读写，旧数据缺失字段按 `false`/`null` 处理；实体新增可空列 `superseded`，存量行为 `null` 时按未取代处理；
-- `SubProcessStrategy.resettable`、`FlowContent.resetSubProcess` 均为新增字段，旧数据/旧客户端不受影响；
+- `SubProcessRecord` 包含 `superseded` 标记，`Instance` 包含 `inherited` / `sourceProcessId` 字段：持久化实例 JSON 由 fastjson2 按字段读写，缺失字段按 `false` / `null` 处理；实体列为可空，值为 `null` 时按未取代处理；
+- `SubProcessStrategy.resettable`、`FlowContent.resetSubProcess` 为可选字段，未携带时分别按关闭与 `false` 处理；
 - 重置不删除任何历史记录，旧聚合组与旧实例记录在其原流程内保持有效可查。
 
 ## 运行约束
