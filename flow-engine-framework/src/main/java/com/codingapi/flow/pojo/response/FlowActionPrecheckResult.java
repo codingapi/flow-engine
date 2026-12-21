@@ -42,17 +42,9 @@ public class FlowActionPrecheckResult {
      */
     private final boolean confirmationUndetermined;
 
-    public FlowActionPrecheckResult(long recordId, List<NodeOption> options) {
-        this(recordId, false, List.of(), options, false);
-    }
-
-    public FlowActionPrecheckResult(long recordId,
-                                    boolean manualNodeSelectRequired,
-                                    List<NodeOption> manualNodeOptions,
-                                    List<NodeOption> options) {
-        this(recordId, manualNodeSelectRequired, manualNodeOptions, options, false);
-    }
-
+    /**
+     * 全参构造（唯一公有构造，业务创建请使用语义化静态工厂）。
+     */
     public FlowActionPrecheckResult(long recordId,
                                     boolean manualNodeSelectRequired,
                                     List<NodeOption> manualNodeOptions,
@@ -60,9 +52,23 @@ public class FlowActionPrecheckResult {
                                     boolean confirmationUndetermined) {
         this.recordId = recordId;
         this.manualNodeSelectRequired = manualNodeSelectRequired;
-        this.manualNodeOptions = manualNodeOptions == null ? List.of() : manualNodeOptions;
-        this.options = options == null ? List.of() : options;
+        this.manualNodeOptions = manualNodeOptions == null ? List.of() : List.copyOf(manualNodeOptions);
+        this.options = options == null ? List.of() : List.copyOf(options);
         this.confirmationUndetermined = confirmationUndetermined;
+    }
+
+    /**
+     * 无需确认（或仅有下游选人需求）的预检结果。
+     */
+    public static FlowActionPrecheckResult of(long recordId, List<NodeOption> options) {
+        return new FlowActionPrecheckResult(recordId, false, List.of(), options, false);
+    }
+
+    /**
+     * 第一步需要人工选择下级分支的预检结果。
+     */
+    public static FlowActionPrecheckResult manualNodeSelect(long recordId, List<NodeOption> manualNodeOptions) {
+        return new FlowActionPrecheckResult(recordId, true, manualNodeOptions, List.of(), false);
     }
 
     /**

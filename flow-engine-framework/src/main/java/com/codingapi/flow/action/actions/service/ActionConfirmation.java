@@ -15,7 +15,8 @@ import java.util.List;
 public class ActionConfirmation {
 
     /**
-     * 人工分支选项；非 null 表示第一步需要人工选择下级分支
+     * 人工分支选项；仅当第一步需要人工选择下级分支时为非 null（可为空列表），
+     * 否则固定为 {@code null} 哨兵，表示无需先选择分支。
      */
     private final List<NodeOption> manualNodeOptions;
 
@@ -25,8 +26,8 @@ public class ActionConfirmation {
     private final List<NodeOption> operatorSelectOptions;
 
     private ActionConfirmation(List<NodeOption> manualNodeOptions, List<NodeOption> operatorSelectOptions) {
-        this.manualNodeOptions = manualNodeOptions;
-        this.operatorSelectOptions = operatorSelectOptions == null ? List.of() : operatorSelectOptions;
+        this.manualNodeOptions = manualNodeOptions == null ? null : List.copyOf(manualNodeOptions);
+        this.operatorSelectOptions = operatorSelectOptions == null ? List.of() : List.copyOf(operatorSelectOptions);
     }
 
     /**

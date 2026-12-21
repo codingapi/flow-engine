@@ -75,7 +75,7 @@ public class FlowActionPrecheckService {
             }
             if (!(targetAction instanceof PassAction)) {
                 context.verifySession(FlowSessionVerifyScope.PRECHECK);
-                return new FlowActionPrecheckResult(item.getRecordId(), new ArrayList<>());
+                return FlowActionPrecheckResult.of(item.getRecordId(), List.of());
             }
             // 自定义 PASS：与正式执行语义一致，按目标 PassAction 的业务校验口径预检，
             // 并使用目标动作会话（currentAction=PassAction）计算确认需求
@@ -87,13 +87,13 @@ public class FlowActionPrecheckService {
 
         // 其他动作（非通过）：保持既有校验口径，不产生选人/分支需求
         context.verifySession(FlowSessionVerifyScope.PRECHECK);
-        return new FlowActionPrecheckResult(item.getRecordId(), new ArrayList<>());
+        return FlowActionPrecheckResult.of(item.getRecordId(), List.of());
     }
 
     private FlowActionPrecheckResult toResult(long recordId, ActionConfirmation confirmation) {
         if (confirmation.isManualNodeSelectRequired()) {
-            return new FlowActionPrecheckResult(recordId, true, confirmation.getManualNodeOptions(), List.of());
+            return FlowActionPrecheckResult.manualNodeSelect(recordId, confirmation.getManualNodeOptions());
         }
-        return new FlowActionPrecheckResult(recordId, confirmation.getOperatorSelectOptions());
+        return FlowActionPrecheckResult.of(recordId, confirmation.getOperatorSelectOptions());
     }
 }
