@@ -3,6 +3,7 @@ package com.codingapi.flow.service.impl;
 import com.codingapi.flow.action.IFlowAction;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowAdvice;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 import com.codingapi.flow.session.FlowSession;
 import lombok.Getter;
 
@@ -30,9 +31,26 @@ public class FlowActionSessionContext {
     }
 
     /**
-     * 按当前节点策略校验会话（表单必填、意见必填、退回目标等）。
+     * 按当前节点策略校验会话（正式提交口径：表单必填、意见必填、退回目标等）。
      */
     public void verifySession() {
-        this.flowSession.getCurrentNode().verifySession(this.flowSession);
+        verifySession(FlowSessionVerifyScope.SUBMIT);
+    }
+
+    /**
+     * 按指定校验范围校验会话。
+     */
+    public void verifySession(FlowSessionVerifyScope scope) {
+        verifySession(scope, this.flowAction);
+    }
+
+    /**
+     * 按指定校验范围与有效动作校验会话。
+     *
+     * <p>自定义动作实际执行时会委派给目标动作（如 PASS），预检需要按目标动作的业务校验口径
+     * （例如业务表单必填）校验，同时仍跳过弹框输入项必填。
+     */
+    public void verifySession(FlowSessionVerifyScope scope, IFlowAction action) {
+        this.flowSession.getCurrentNode().verifySession(this.flowSession, action, scope);
     }
 }

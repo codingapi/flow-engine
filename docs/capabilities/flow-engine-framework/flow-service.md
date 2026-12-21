@@ -49,7 +49,7 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 |------|------|
 | `create(FlowCreateRequest)` | 创建流程实例，返回流程 ID |
 | `action(FlowActionRequest)` | 执行审批动作（通过/驳回/转办等） |
-| `precheck(FlowActionPrecheckRequest)` | 动作只读预检：返回每条记录本次提交需要设定的下游审批人节点（REST 端点 `POST /api/cmd/record/precheck`），不落库、不推进、不产生事件 |
+| `precheck(FlowActionPrecheckRequest)` | 动作只读预检：按 `FlowSessionVerifyScope.PRECHECK` 口径返回每条记录本次提交的人工分支/下游审批人设定需求（REST 端点 `POST /api/cmd/record/precheck`），不落库、不推进、不产生事件 |
 | `revoke(FlowRevokeRequest)` | 撤销流程 |
 | `delete(FlowDeleteRequest)` | 作废尚未流转（位于开始节点且无后续记录）的流程实例 |
 | `urge(FlowUrgeRequest)` | 催办 |
@@ -73,9 +73,9 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 |------|------|
 | `FlowCreateService` | 创建流程实例，初始化节点和记录 |
 | `FlowActionService` | 执行审批动作，驱动流程流转 |
-| `FlowActionPrecheckService` | 动作只读预检：与 `PassAction` 共用 `ManualNodeSelectResolver` / `ApproverSelectNodeCollector` 收集人工分支与下游审批人设定需求，严格只读（不调用 `OperatorAssignmentService.assign`） |
+| `FlowActionPrecheckService` | 动作只读预检：按 `FlowSessionVerifyScope.PRECHECK` 校验（跳过意见/签名必填，保留业务表单等校验），与 `PassAction` 共用 `PassActionConfirmationResolver` / `ActionConfirmation` 计算人工分支与下游审批人设定需求；对静态可确定为 `PASS` 的 `CustomAction` 对齐实际执行语义，无法静态判定时返回 `confirmationUndetermined: true`；严格只读（不调用 `OperatorAssignmentService.assign`） |
 | `FlowActionSessionLoader` | 动作会话装载器（唯一真源）：`FlowActionService` 与 `FlowActionPrecheckService` 共用操作人加载、记录/权限/节点/动作校验、表单与 `FlowAdvice.from` 转换及 `FlowSession` 创建 |
-| `FlowActionSessionContext` | 装载后的会话上下文（含 `flowRecord` / `flowAction` / `flowAdvice` / `flowSession` 与 `verifySession()`） |
+| `FlowActionSessionContext` | 装载后的会话上下文（含 `flowRecord` / `flowAction` / `flowAdvice` / `flowSession` 与 `verifySession()` / `verifySession(FlowSessionVerifyScope)` / `verifySession(FlowSessionVerifyScope, IFlowAction)`） |
 | `FlowRevokeService` | 撤销流程实例 |
 | `FlowDeleteService` | 作废尚未流转的流程实例 |
 | `FlowDetailService` | 查询流程详情和当前状态 |

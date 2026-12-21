@@ -3,9 +3,8 @@ package com.codingapi.flow.action.actions;
 import com.codingapi.flow.action.ActionDisplay;
 import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
-import com.codingapi.flow.action.actions.service.ApproverSelectNodeCollector;
-import com.codingapi.flow.action.actions.service.InitiatorSelectNodeService;
-import com.codingapi.flow.action.actions.service.ManualNodeSelectResolver;
+import com.codingapi.flow.action.actions.service.ActionConfirmation;
+import com.codingapi.flow.action.actions.service.PassActionConfirmationResolver;
 import com.codingapi.flow.context.ActionResponseContext;
 import com.codingapi.flow.event.FlowRecordDoneEvent;
 import com.codingapi.flow.event.FlowRecordTodoEvent;
@@ -14,7 +13,6 @@ import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.node.BaseAuditNode;
 import com.codingapi.flow.node.IFlowNode;
-import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorKey;
 import com.codingapi.flow.pojo.response.ActionResponse;
@@ -79,13 +77,6 @@ public class PassAction extends BaseAction {
     }
 
 
-    private List<NodeOption> loadInitiatorSelectNodes(FlowSession flowSession){
-        InitiatorSelectNodeService initiatorSelectNodeService = new InitiatorSelectNodeService(flowSession);
-        initiatorSelectNodeService.fetchNodes();
-        return initiatorSelectNodeService.getOperatorSelectNodes();
-    }
-
-
     @Override
     public void run(FlowSession flowSession) {
         IRepositoryHolder repositoryHolder = flowSession.getRepositoryHolder();
@@ -94,33 +85,15 @@ public class PassAction extends BaseAction {
         FlowRecord currentRecord = flowSession.getCurrentRecord();
         IFlowNode currentNode = flowSession.getCurrentNode();
 
-        // 如果下节点为手动节点时，提交流程时需要先选择节点
-        List<IFlowNode> nextNodes = flowSession.matchNextNodes();
-        List<NodeOption> manualNodeOptions = new ManualNodeSelectResolver(flowSession).resolve(nextNodes);
-        if (manualNodeOptions != null) {
-            ActionResponseContext.getInstance().set(manualNodeOptions);
+        // 提交前确认需求（人工分支 / 下游操作人设定）由统一判定器计算，与只读预检共用唯一真源
+        ActionConfirmation confirmation = new PassActionConfirmationResolver(flowSession).resolve();
+        if (confirmation.isManualNodeSelectRequired()) {
+            ActionResponseContext.getInstance().set(confirmation.getManualNodeOptions());
             return;
         }
-
-        // 检查操作人选择：若存在需要手动设定操作人的节点且尚未设定，则提示用户
-        // 判定统一交给 OperatorAssignmentService，兼容存量 map / 含身份的新字段 / 已落库的分配
-        List<NodeOption> operatorSelectNodes = new ArrayList<>();
-        ApproverSelectNodeCollector approverSelectNodeCollector = new ApproverSelectNodeCollector(flowSession);
-        if (currentNode.getType().equalsIgnoreCase(StartNode.NODE_TYPE)) {
-            // 发起人设定模式：开始节点提交时，扫描整个工作流中所有 INITIATOR_SELECT 节点
-            operatorSelectNodes.addAll(this.loadInitiatorSelectNodes(flowSession));
-            // 开始节点下游若为审批人设定（APPROVER_SELECT）节点，由于没有前序审批人可为其指定操作人，
-            // 需由发起人在提交开始节点时指定，否则节点取不到审批人，流程会停滞在开始节点。
-            // 必须与审批节点走同一套递归收集：人工节点选中分支后，下游实际是分支节点（MANUAL_BRANCH），
-            // 只判断直接下游节点会漏掉分支内的 APPROVER_SELECT 节点（issue #259）
-            operatorSelectNodes.addAll(approverSelectNodeCollector.collect(nextNodes));
-        } else {
-            // 审批人设定模式：审批节点提交时，检查下游节点是否有 APPROVER_SELECT
-            operatorSelectNodes.addAll(approverSelectNodeCollector.collect(nextNodes));
-        }
-
-        if (!operatorSelectNodes.isEmpty()) {
-            ActionResponseContext.getInstance().set(ActionResponse.ResponseType.OPERATOR_SELECT, operatorSelectNodes);
+        if (confirmation.hasOperatorSelectOptions()) {
+            ActionResponseContext.getInstance().set(
+                    ActionResponse.ResponseType.OPERATOR_SELECT, confirmation.getOperatorSelectOptions());
             return;
         }
 

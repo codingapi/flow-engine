@@ -1,17 +1,16 @@
 package com.codingapi.flow.service.impl;
 
 import com.codingapi.flow.action.IFlowAction;
+import com.codingapi.flow.action.actions.CustomAction;
 import com.codingapi.flow.action.actions.PassAction;
-import com.codingapi.flow.action.actions.service.ApproverSelectNodeCollector;
-import com.codingapi.flow.action.actions.service.InitiatorSelectNodeService;
-import com.codingapi.flow.action.actions.service.ManualNodeSelectResolver;
-import com.codingapi.flow.node.IFlowNode;
-import com.codingapi.flow.node.nodes.StartNode;
+import com.codingapi.flow.action.actions.service.ActionConfirmation;
+import com.codingapi.flow.action.actions.service.PassActionConfirmationResolver;
+import com.codingapi.flow.exception.FlowExecutionException;
 import com.codingapi.flow.pojo.request.FlowActionPrecheckItem;
 import com.codingapi.flow.pojo.request.FlowActionPrecheckRequest;
 import com.codingapi.flow.pojo.response.FlowActionPrecheckResult;
-import com.codingapi.flow.pojo.response.NodeOption;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 import com.codingapi.flow.session.IRepositoryHolder;
 
 import java.util.ArrayList;
@@ -51,33 +50,50 @@ public class FlowActionPrecheckService {
     private FlowActionPrecheckResult precheckItem(FlowActionPrecheckItem item) {
         FlowActionSessionContext context = sessionLoader.load(
                 item.getRecordId(), item.getFormData(), item.getAdvice());
+        IFlowAction flowAction = context.getFlowAction();
 
-        // 与办理接口保持同一会话校验口径（表单必填、意见必填、退回目标等）
-        context.verifySession();
-
-        List<NodeOption> options = new ArrayList<>();
-        if (!(context.getFlowAction() instanceof PassAction)) {
-            return new FlowActionPrecheckResult(item.getRecordId(), options);
+        // 通过动作：按预检校验口径（跳过意见/签名必填，保留业务表单等校验）校验，
+        // 并通过与 PassAction 共用的确认需求判定器输出结果
+        if (flowAction instanceof PassAction) {
+            context.verifySession(FlowSessionVerifyScope.PRECHECK);
+            ActionConfirmation confirmation = new PassActionConfirmationResolver(
+                    context.getFlowSession()).resolve();
+            return toResult(item.getRecordId(), confirmation);
         }
 
-        FlowSession session = context.getFlowSession();
-        List<IFlowNode> nextNodes = session.matchNextNodes();
-
-        // 与 PassAction 一致：唯一直接下游为人工节点且本次未指定分支时，第一步需要人工选择分支，
-        // 不再继续收集各分支内的审批人设定节点
-        List<NodeOption> manualNodeOptions = new ManualNodeSelectResolver(session).resolve(nextNodes);
-        if (manualNodeOptions != null) {
-            return new FlowActionPrecheckResult(item.getRecordId(), true, manualNodeOptions, options);
+        // 自定义动作：不执行脚本，仅静态解析其委派的目标动作
+        if (flowAction instanceof CustomAction customAction) {
+            String triggerType = customAction.resolveStaticTriggerType();
+            if (triggerType == null) {
+                // 动态脚本无法静态判定：返回明确信号，不能当作空需求
+                return FlowActionPrecheckResult.undetermined(item.getRecordId());
+            }
+            IFlowAction targetAction = context.getFlowSession().getCurrentNode()
+                    .actionManager().getActionByType(triggerType);
+            if (targetAction == null) {
+                throw FlowExecutionException.customActionNextNotFound();
+            }
+            if (!(targetAction instanceof PassAction)) {
+                context.verifySession(FlowSessionVerifyScope.PRECHECK);
+                return new FlowActionPrecheckResult(item.getRecordId(), new ArrayList<>());
+            }
+            // 自定义 PASS：与正式执行语义一致，按目标 PassAction 的业务校验口径预检，
+            // 并使用目标动作会话（currentAction=PassAction）计算确认需求
+            context.verifySession(FlowSessionVerifyScope.PRECHECK, targetAction);
+            FlowSession effectiveSession = context.getFlowSession().updateSession(targetAction);
+            ActionConfirmation confirmation = new PassActionConfirmationResolver(effectiveSession).resolve();
+            return toResult(item.getRecordId(), confirmation);
         }
 
-        ApproverSelectNodeCollector collector = new ApproverSelectNodeCollector(session);
-        if (session.getCurrentNode().getType().equalsIgnoreCase(StartNode.NODE_TYPE)) {
-            // 发起人设定模式：开始节点与 PassAction 一致，先收集 INITIATOR_SELECT，再收集下游 APPROVER_SELECT
-            InitiatorSelectNodeService initiatorSelectNodeService = new InitiatorSelectNodeService(session);
-            initiatorSelectNodeService.fetchNodes();
-            options.addAll(initiatorSelectNodeService.getOperatorSelectNodes());
+        // 其他动作（非通过）：保持既有校验口径，不产生选人/分支需求
+        context.verifySession(FlowSessionVerifyScope.PRECHECK);
+        return new FlowActionPrecheckResult(item.getRecordId(), new ArrayList<>());
+    }
+
+    private FlowActionPrecheckResult toResult(long recordId, ActionConfirmation confirmation) {
+        if (confirmation.isManualNodeSelectRequired()) {
+            return new FlowActionPrecheckResult(recordId, true, confirmation.getManualNodeOptions(), List.of());
         }
-        options.addAll(collector.collect(nextNodes));
-        return new FlowActionPrecheckResult(item.getRecordId(), options);
+        return new FlowActionPrecheckResult(recordId, confirmation.getOperatorSelectOptions());
     }
 }

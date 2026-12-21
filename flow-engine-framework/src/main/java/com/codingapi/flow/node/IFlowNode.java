@@ -2,10 +2,12 @@ package com.codingapi.flow.node;
 
 import com.codingapi.flow.common.IMapConvertor;
 import com.codingapi.flow.form.FlowForm;
+import com.codingapi.flow.action.IFlowAction;
 import com.codingapi.flow.manager.ActionManager;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -65,6 +67,15 @@ public interface IFlowNode extends IMapConvertor {
      * 流程执行continueTrigger之前需要先对判断请求会话的参数是否满足节点参数要求
      */
     void verifySession(FlowSession session);
+
+    /**
+     * 按指定校验范围验证会话
+     *
+     * @param session 会话
+     * @param action  本次待校验的动作
+     * @param scope   校验范围（正式提交 / 只读预检）
+     */
+    void verifySession(FlowSession session, IFlowAction action, FlowSessionVerifyScope scope);
 
     /**
      * 构建当前节点下的流程记录，不需要创建记录的返回 空集合

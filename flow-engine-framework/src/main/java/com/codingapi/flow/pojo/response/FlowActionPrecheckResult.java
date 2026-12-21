@@ -35,17 +35,40 @@ public class FlowActionPrecheckResult {
      */
     private final List<NodeOption> options;
 
+    /**
+     * 预检无法静态判定该动作的确认需求（例如自定义动作脚本动态决定目标动作）。
+     * 为 true 时 options / manual options 均为空，客户端不得当作「无需确认」直接提交，
+     * 应回退到正式提交/独立选择弹框流程。
+     */
+    private final boolean confirmationUndetermined;
+
     public FlowActionPrecheckResult(long recordId, List<NodeOption> options) {
-        this(recordId, false, List.of(), options);
+        this(recordId, false, List.of(), options, false);
     }
 
     public FlowActionPrecheckResult(long recordId,
                                     boolean manualNodeSelectRequired,
                                     List<NodeOption> manualNodeOptions,
                                     List<NodeOption> options) {
+        this(recordId, manualNodeSelectRequired, manualNodeOptions, options, false);
+    }
+
+    public FlowActionPrecheckResult(long recordId,
+                                    boolean manualNodeSelectRequired,
+                                    List<NodeOption> manualNodeOptions,
+                                    List<NodeOption> options,
+                                    boolean confirmationUndetermined) {
         this.recordId = recordId;
         this.manualNodeSelectRequired = manualNodeSelectRequired;
         this.manualNodeOptions = manualNodeOptions == null ? List.of() : manualNodeOptions;
         this.options = options == null ? List.of() : options;
+        this.confirmationUndetermined = confirmationUndetermined;
+    }
+
+    /**
+     * 预检无法静态判定确认需求时的明确结果。
+     */
+    public static FlowActionPrecheckResult undetermined(long recordId) {
+        return new FlowActionPrecheckResult(recordId, false, List.of(), List.of(), true);
     }
 }
