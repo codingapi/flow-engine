@@ -5,6 +5,7 @@ import com.codingapi.flow.form.FlowForm;
 import com.codingapi.flow.form.permission.FormFieldPermission;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 import com.codingapi.flow.strategy.node.*;
 import lombok.Getter;
 
@@ -268,8 +269,12 @@ public class NodeStrategyManager {
     }
 
     public void verifySession(FlowSession session) {
+        verifySession(session, FlowSessionVerifyScope.SUBMIT);
+    }
+
+    public void verifySession(FlowSession session, FlowSessionVerifyScope scope) {
         for (INodeStrategy strategy : strategies) {
-            strategy.verifySession(session);
+            strategy.verifySession(session, scope);
         }
     }
 

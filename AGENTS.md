@@ -115,6 +115,7 @@ cd flow-engine-example && mvn spring-boot:run
 - **与用户沟通及编写文档时，所有内容必须使用中文表述**
 - **修改任何文档前必须先读 [文档编写与维护规范](./docs/conventions/docs/documentation.md)**：四类文档各有唯一归属，过程记录不入 `conventions/`，代码是唯一事实源
 - **在每次修改代码以后，要执行本地化的编译验证确保代码没有错误**
+- **新增/修改的文本文件保留文件末尾换行**：提交前用 `git diff --check` 或等价检查确认
 - Java 代码遵循 Spring Boot 规范
 
 ### 模型设计（分层 → 职责 → 抽象 → 实现）

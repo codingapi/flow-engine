@@ -115,6 +115,10 @@ String title = FlowScriptRuntimeContext.getInstance()
 
 执行优先级：`FlowRuntimeScriptLocalCache` 快照 → ref 正文 → 存储 Gateway；编译缓存按正文 SHA256 键控。
 
+### 自定义动作静态解析
+
+`ActionCustomScript.resolveStaticTriggerType()` 不执行脚本，仅当脚本存在唯一 `return` 且返回单个字符串字面量时返回该动作类型；动态表达式、多个 `return`、控制流或空脚本返回 `null`（无法静态判定）。只读预检使用该结果判断自定义动作是否委派给 `PassAction`，无法判定时返回 `confirmationUndetermined: true`。
+
 ## 约束
 
 1. **REF-only**：流程脚本字段必须是 `FlowScriptRef` 且 `mode=REF`；保存时通过 `FlowScriptRecord` 扁平化交给 Gateway，不依赖上游扫描器的对象图深度。

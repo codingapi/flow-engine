@@ -13,6 +13,7 @@ import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 import com.codingapi.flow.workflow.Workflow;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -78,9 +79,21 @@ public class ActionManager {
 
     public void verifySession(FlowSession session) {
         FlowAdvice flowAdvice = session.getAdvice();
+        verifySession(session,
+                flowAdvice == null ? null : flowAdvice.getAction(),
+                FlowSessionVerifyScope.SUBMIT);
+    }
+
+    /**
+     * 按校验范围验证动作会话。
+     *
+     * <p>正式提交与只读预检共用本方法，通过 {@link FlowSessionVerifyScope} 显式跳过预检阶段
+     * 尚不存在的弹框输入字段（意见必填、签名必填）校验，其余校验逻辑保持唯一真源。
+     */
+    public void verifySession(FlowSession session, IFlowAction flowAction, FlowSessionVerifyScope scope) {
+        FlowAdvice flowAdvice = session.getAdvice();
         NodeStrategyManager nodeStrategyManager = session.getCurrentNode().strategyManager();
 
-        IFlowAction flowAction = flowAdvice.getAction();
         // 保存操作,不做检查
         if (flowAction instanceof SaveAction) {
             return;
@@ -93,16 +106,19 @@ public class ActionManager {
 
         // 通过操作
         if (flowAction instanceof PassAction) {
-            // 校验表单字段
+            // 校验表单字段（业务表单必填在预检与提交都校验）
             session.verifyFormData();
 
-            // 是否必须填写审批意见
-            verifyAdviceRequired(nodeStrategyManager, flowAdvice);
+            // 意见必填、签名必填属于弹框输入字段，只读预检阶段跳过
+            if (scope.requiresConfirmInputs()) {
+                // 是否必须填写审批意见
+                verifyAdviceRequired(nodeStrategyManager, flowAdvice);
 
-            // 是否必须签名
-            if (nodeStrategyManager.isSignRequired()) {
-                if (!StringUtils.hasText(flowAdvice.getSignKey())) {
-                    throw FlowValidationException.required("signKey");
+                // 是否必须签名
+                if (nodeStrategyManager.isSignRequired()) {
+                    if (!StringUtils.hasText(flowAdvice.getSignKey())) {
+                        throw FlowValidationException.required("signKey");
+                    }
                 }
             }
         }
