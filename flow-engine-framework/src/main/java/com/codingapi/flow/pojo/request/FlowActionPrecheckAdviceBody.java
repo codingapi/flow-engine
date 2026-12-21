@@ -2,6 +2,7 @@ package com.codingapi.flow.pojo.request;
 
 import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
+import com.codingapi.flow.pojo.body.IFlowActionAdvice;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.util.StringUtils;
@@ -17,7 +18,7 @@ import java.util.List;
  */
 @Data
 @NoArgsConstructor
-public class FlowActionPrecheckAdviceBody {
+public class FlowActionPrecheckAdviceBody implements IFlowActionAdvice {
 
     /**
      * 流程动作

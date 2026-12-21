@@ -5,6 +5,7 @@ import com.codingapi.flow.action.ActionType;
 import com.codingapi.flow.action.BaseAction;
 import com.codingapi.flow.action.actions.service.ApproverSelectNodeCollector;
 import com.codingapi.flow.action.actions.service.InitiatorSelectNodeService;
+import com.codingapi.flow.action.actions.service.ManualNodeSelectResolver;
 import com.codingapi.flow.context.ActionResponseContext;
 import com.codingapi.flow.event.FlowRecordDoneEvent;
 import com.codingapi.flow.event.FlowRecordTodoEvent;
@@ -13,7 +14,6 @@ import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
 import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.node.BaseAuditNode;
 import com.codingapi.flow.node.IFlowNode;
-import com.codingapi.flow.node.nodes.ManualNode;
 import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.operator.IFlowOperator;
 import com.codingapi.flow.operator.OperatorKey;
@@ -96,16 +96,10 @@ public class PassAction extends BaseAction {
 
         // 如果下节点为手动节点时，提交流程时需要先选择节点
         List<IFlowNode> nextNodes = flowSession.matchNextNodes();
-        if (nextNodes != null && nextNodes.size() == 1) {
-            IFlowNode nextNode = nextNodes.get(0);
-            if (nextNode.getType().equalsIgnoreCase(ManualNode.NODE_TYPE)) {
-                IFlowNode manulNode = flowSession.getAdvice().getManualNode();
-                if (manulNode == null && nextNode.blocks() != null) {
-                    List<NodeOption> options = nextNode.blocks().stream().map(NodeOption::new).toList();
-                    ActionResponseContext.getInstance().set(options);
-                    return;
-                }
-            }
+        List<NodeOption> manualNodeOptions = new ManualNodeSelectResolver(flowSession).resolve(nextNodes);
+        if (manualNodeOptions != null) {
+            ActionResponseContext.getInstance().set(manualNodeOptions);
+            return;
         }
 
         // 检查操作人选择：若存在需要手动设定操作人的节点且尚未设定，则提示用户

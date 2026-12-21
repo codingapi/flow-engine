@@ -14,6 +14,7 @@ symbols:
   - FlowActionFactory
   - PassAction
   - ApproverSelectNodeCollector
+  - ManualNodeSelectResolver
   - RejectAction
   - TransferAction
   - ReturnAction
@@ -84,13 +85,14 @@ content_hash: 0ec57b5fb719f4df594be65eda1e92ba172dad9dfb2aa8f9ec272b275e0a8321
 
 ### 下游审批人设定需求收集
 
-`PassAction` 通过 `ApproverSelectNodeCollector` 收集下游命中且尚未分配审批人的 `APPROVER_SELECT` 节点，作为 `OPERATOR_SELECT` 响应的唯一真源；动作只读预检（`FlowActionPrecheckService`）复用同一收集器，保证预检结果与实际提交口径一致。
+`PassAction` 通过 `ManualNodeSelectResolver` 先判定是否唯一直接下游为 `ManualNode` 且本次尚未指定 `manualNodeId`，是则返回人工分支选项（`MANUAL_NODE_SELECT`）；否则通过 `ApproverSelectNodeCollector` 收集下游命中且尚未分配审批人的 `APPROVER_SELECT` 节点，作为 `OPERATOR_SELECT` 响应的唯一真源。动作只读预检（`FlowActionPrecheckService`）复用这两个组件，保证预检结果与实际提交口径一致。
 
 | 项 | 说明 |
 |------|------|
-| 构造 | `new ApproverSelectNodeCollector(flowSession)` |
-| 入口 | `collect(List<IFlowNode> nextNodes)` 返回需求节点 `NodeOption` 列表 |
-| 判定 | 仅收集 `APPROVER_SELECT` 且 `OperatorAssignmentService.hasAssignment` 为 `false` 的节点；条件分支按当前会话数据实际命中的分支递归 |
+| 构造 | `new ApproverSelectNodeCollector(flowSession)`；人工分支判定为 `new ManualNodeSelectResolver(flowSession)` |
+| 入口 | `ApproverSelectNodeCollector.collect(List<IFlowNode> nextNodes)` 返回需求节点 `NodeOption` 列表；`ManualNodeSelectResolver.resolve(List<IFlowNode> nextNodes)` 需要人工选分支时返回分支 `NodeOption` 列表，否则返回 `null` |
+| 判定（审批人设定） | 仅收集 `APPROVER_SELECT` 且 `OperatorAssignmentService.hasAssignment` 为 `false` 的节点；条件分支按当前会话数据实际命中的分支递归 |
+| 判定（人工分支） | 仅在 `nextNodes` 唯一且类型为 `MANUAL`、`advice.manualNode` 为空且 `blocks` 非空时触发，优先于 `INITIATOR_SELECT` / `APPROVER_SELECT` 收集 |
 
 ### BaseAction 扩展
 

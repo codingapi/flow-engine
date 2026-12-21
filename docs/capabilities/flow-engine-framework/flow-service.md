@@ -13,6 +13,8 @@ symbols:
   - FlowRecordSaveService
   - FlowActionService
   - FlowActionPrecheckService
+  - FlowActionSessionLoader
+  - FlowActionSessionContext
   - FlowCreateService
   - FlowDelayTriggerService
   - FlowDetailService
@@ -71,7 +73,9 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 |------|------|
 | `FlowCreateService` | 创建流程实例，初始化节点和记录 |
 | `FlowActionService` | 执行审批动作，驱动流程流转 |
-| `FlowActionPrecheckService` | 动作只读预检：与 `PassAction` 共用 `ApproverSelectNodeCollector` 收集下游审批人设定需求，校验口径与 `FlowActionService` 对齐 |
+| `FlowActionPrecheckService` | 动作只读预检：与 `PassAction` 共用 `ManualNodeSelectResolver` / `ApproverSelectNodeCollector` 收集人工分支与下游审批人设定需求，严格只读（不调用 `OperatorAssignmentService.assign`） |
+| `FlowActionSessionLoader` | 动作会话装载器（唯一真源）：`FlowActionService` 与 `FlowActionPrecheckService` 共用操作人加载、记录/权限/节点/动作校验、表单与 `FlowAdvice.from` 转换及 `FlowSession` 创建 |
+| `FlowActionSessionContext` | 装载后的会话上下文（含 `flowRecord` / `flowAction` / `flowAdvice` / `flowSession` 与 `verifySession()`） |
 | `FlowRevokeService` | 撤销流程实例 |
 | `FlowDeleteService` | 作废尚未流转的流程实例 |
 | `FlowDetailService` | 查询流程详情和当前状态 |

@@ -1,13 +1,11 @@
 package com.codingapi.flow.pojo.request;
 
 import com.codingapi.flow.action.IFlowAction;
-import com.codingapi.flow.context.GatewayContext;
 import com.codingapi.flow.exception.FlowValidationException;
 import com.codingapi.flow.pojo.body.FlowAdviceBody;
 import com.codingapi.flow.session.FlowAdvice;
 import com.codingapi.flow.workflow.Workflow;
 import lombok.Data;
-import org.springframework.util.StringUtils;
 
 import java.util.Map;
 
@@ -50,26 +48,7 @@ public class FlowActionRequest {
 
 
     public FlowAdvice toFlowAdvice(Workflow workflow, IFlowAction flowAction) {
-        FlowAdvice flowAdvice = new FlowAdvice();
-        flowAdvice.setAdvice(advice.getAdvice());
-        flowAdvice.setSignKey(advice.getSignKey());
-        flowAdvice.setAction(flowAction);
-        if (advice.getForwardOperatorIds() != null && !advice.getForwardOperatorIds().isEmpty()) {
-            flowAdvice.setForwardOperators(GatewayContext.getInstance().findByIds(advice.getForwardOperatorIds()));
-        }
-        if (StringUtils.hasText(advice.getBackNodeId())) {
-            flowAdvice.setBackNode(workflow.getFlowNode(advice.getBackNodeId()));
-        }
-
-        if (StringUtils.hasText(advice.getManualNodeId())) {
-            flowAdvice.setManualNode(workflow.getFlowNode(advice.getManualNodeId()));
-        }
-
-        // 传递操作人手动选择映射（含身份，issue #288 衍生 / #292）
-        flowAdvice.setOperatorSelectMap(advice.getOperatorSelectMap());
-        flowAdvice.setOperatorSelectOperators(advice.getOperatorSelectOperators());
-
-        return flowAdvice;
+        return FlowAdvice.from(workflow, flowAction, advice);
     }
 
     public void verify() {

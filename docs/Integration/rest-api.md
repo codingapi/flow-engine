@@ -262,8 +262,9 @@ public interface FlowRecordQueryService {
 
 - 每条记录字段与 `FlowActionRequest` 对齐，但**不接收** `operatorSelectMap` / `operatorSelectOperators`；`operatorId` 与 `operatorIdentity` 由 REST 层按当前会话覆盖；
 - 输入校验与 `/action` 保持一致：`records` 非空、每条 `recordId` / `formData` / `advice` 必填，`advice` 校验 `actionId`、`operatorId` 与意见长度上限，并按同一顺序校验操作人、待办记录、流程运行时、办理权限、节点动作与会话；
-- 响应为 `MultiResponse<FlowActionPrecheckResult>`，每条结果为 `{ "recordId": 123, "options": [NodeOption...] }`，`options` 结构与 `ActionResponse.options` 相同；
+- 响应为 `MultiResponse<FlowActionPrecheckResult>`，每条结果为 `{ "recordId": 123, "manualNodeSelectRequired": false, "manualNodeOptions": [], "options": [NodeOption...] }`，`options` 结构与 `ActionResponse.options` 相同；
 - 仅 `PassAction` 会产生下游需求：预检返回本次提交实际命中的 `APPROVER_SELECT` 节点（开始节点与 `PassAction` 一致，先包含 `INITIATOR_SELECT` 节点），`SCRIPT` 模式或不命中审批人设定节点的记录返回空数组；
+- 与 `PassAction` 的人工节点分支口径一致：若唯一直接下游为 `ManualNode` 且 `advice.manualNodeId` 为空、节点存在 blocks，则本次提交第一步实际需要人工选择分支（`MANUAL_NODE_SELECT`）——预检返回 `manualNodeSelectRequired: true`、`manualNodeOptions` 为可选分支（结构与 `ActionResponse.options` 相同）、`options` 为空；客户端不得把这类记录当作可直接合并批量选人，应提示逐条选择分支后办理；
 - 严格只读：不落库、不推进流程、不产生事件，也不写入审批人分配；候选范围按每条记录各自的 `formData` 与 `advice`（如 `manualNodeId`）计算。
 
 ### `FlowSubProcessResetRequest`（子流程数据重置，独立接口）

@@ -400,6 +400,70 @@ class FlowIssue343ActionPrecheckTest {
     }
 
     /**
+     * 场景：下游为人工节点且本次未指定 manualNodeId 时，预检与 PassAction 一致地返回
+     * 「第一步需人工选择分支」信号，不把各人工分支里的审批人设定节点误报为选人需求。
+     */
+    @Test
+    void should_report_manual_node_select_required_when_manual_node_not_selected() {
+        // given
+        User creator = new User(1, "creator");
+        User boss = new User(2, "boss");
+        User c1User = new User(3, "c1User");
+        User c2User = new User(4, "c2User");
+        save(creator, boss, c1User, c2User);
+
+        ApprovalNode bNode = approvalNode("B审批", "def run(request){return [2]}", true);
+        ApprovalNode c1Node = approverSelectNode("C1审批人设定", "def run(request){return [3]}", 1);
+        ApprovalNode c2Node = approverSelectNode("C2审批人设定", "def run(request){return [4]}", 1);
+        ManualBranchNode c1Branch = ManualBranchNode.builder()
+                .name("C1分支")
+                .blocks(c1Node)
+                .order(1)
+                .build();
+        ManualBranchNode c2Branch = ManualBranchNode.builder()
+                .name("C2分支")
+                .blocks(c2Node)
+                .order(2)
+                .build();
+        ManualNode manualNode = ManualNode.builder()
+                .name("B人工节点")
+                .blocks(c1Branch, c2Branch)
+                .build();
+        Workflow workflow = workflow(creator, bNode, manualNode);
+        factory.workflowService.saveWorkflow(workflow);
+
+        Map<String, Object> data = data(1);
+        FlowRecord bRecord = createAtBoss(workflow, creator, boss, data);
+
+        // when：预检不指定 manualNodeId
+        List<FlowActionPrecheckResult> results = factory.flowService.precheck(precheckRequest(
+                precheckItem(bRecord, data, passAction(bNode), boss)));
+
+        // then：明确标记需先人工选择分支，options 不含各分支内的审批人设定节点
+        assertEquals(1, results.size());
+        FlowActionPrecheckResult result = results.get(0);
+        assertTrue(result.isManualNodeSelectRequired());
+        assertTrue(result.getOptions().isEmpty());
+        assertEquals(2, result.getManualNodeOptions().size());
+
+        // 与 PassAction 实际返回的 MANUAL_NODE_SELECT 选项一致
+        ActionResponse response = submit(workflow, bNode, bRecord, boss, data, null, null);
+        assertNotNull(response);
+        assertEquals(ActionResponse.ResponseType.MANUAL_NODE_SELECT, response.getResponseType());
+        assertEquals(result.getManualNodeOptions().size(), response.getOptions().size());
+        for (int i = 0; i < result.getManualNodeOptions().size(); i++) {
+            NodeOption precheckOption = result.getManualNodeOptions().get(i);
+            NodeOption actionOption = response.getOptions().get(i);
+            assertEquals(actionOption.getId(), precheckOption.getId());
+            assertEquals(actionOption.getName(), precheckOption.getName());
+            assertEquals(actionOption.getType(), precheckOption.getType());
+        }
+
+        // 预检不推进流程：记录仍保持待办
+        assertEquals(1, factory.flowRecordRepository.findTodoByOperator(boss.getUserId()).size());
+    }
+
+    /**
      * 场景：多身份参与人——预检按请求声明的身份校验办理权限，候选范围保留参与人身份。
      */
     @Test
