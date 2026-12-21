@@ -1,0 +1,51 @@
+package com.codingapi.flow.pojo.response;
+
+import lombok.Getter;
+
+import java.util.List;
+
+/**
+ * 单条流程记录的预检结果。
+ *
+ * <p>{@code options} 保持「本次提交仍需设定操作人的下游节点列表」原语义；
+ * 若本次提交第一步实际需要人工选择下级分支（{@code MANUAL_NODE_SELECT}），
+ * {@code manualNodeSelectRequired} 为 {@code true}，{@code options} 为空，
+ * 可选分支放在 {@code manualNodeOptions} 中，与 {@code PassAction} 实际响应口径一致。
+ */
+@Getter
+public class FlowActionPrecheckResult {
+
+    /**
+     * 记录id
+     */
+    private final long recordId;
+
+    /**
+     * 本次提交第一步是否需要先人工选择下级分支
+     */
+    private final boolean manualNodeSelectRequired;
+
+    /**
+     * 人工分支选项（仅 manualNodeSelectRequired=true 时有值）
+     */
+    private final List<NodeOption> manualNodeOptions;
+
+    /**
+     * 本次提交仍需设定操作人的下游节点列表；空列表表示无需选人、可直接提交
+     */
+    private final List<NodeOption> options;
+
+    public FlowActionPrecheckResult(long recordId, List<NodeOption> options) {
+        this(recordId, false, List.of(), options);
+    }
+
+    public FlowActionPrecheckResult(long recordId,
+                                    boolean manualNodeSelectRequired,
+                                    List<NodeOption> manualNodeOptions,
+                                    List<NodeOption> options) {
+        this.recordId = recordId;
+        this.manualNodeSelectRequired = manualNodeSelectRequired;
+        this.manualNodeOptions = manualNodeOptions == null ? List.of() : manualNodeOptions;
+        this.options = options == null ? List.of() : options;
+    }
+}

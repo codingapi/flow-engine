@@ -41,6 +41,7 @@ X-Operator-Identity 请求头 或 operatorIdentity 请求参数
 | POST | `/api/cmd/record/processNodes` | `FlowProcessNodeRequest` | `MultiResponse<ProcessNode>` | 流程流转节点预览 |
 | POST | `/api/cmd/record/create` | `FlowCreateRequest` | `SingleResponse<Long>` | 发起流程，返回首条记录 id |
 | POST | `/api/cmd/record/action` | `FlowActionRequest` | `SingleResponse<ActionResponse>` | 执行动作（通过/拒绝/加签/减签/委派/退回/转办/自定义/保存） |
+| POST | `/api/cmd/record/precheck` | `FlowActionPrecheckRequest` | `MultiResponse<FlowActionPrecheckResult>` | 动作只读预检：返回每条记录本次提交需要设定的下游审批人节点（不落库、不推进、不产生事件） |
 | POST | `/api/cmd/record/subProcess/reset` | `FlowSubProcessResetRequest` | `Response` | 子流程数据重置（独立接口，需子流程节点开启重置能力） |
 | POST | `/api/cmd/record/reissue` | `FlowReissueRequest` | `SingleResponse<Long>` | 已完成流程二次发起（仅流程管理员），返回新流程记录 id |
 | POST | `/api/cmd/record/forceSync` | `FlowForceSyncRequest` | `SingleResponse<FlowForceSyncResult>` | 运行中实例强制同步最新流程设计（按选中实例换绑运行时快照） |
@@ -236,6 +237,36 @@ public interface FlowRecordQueryService {
 - `backNodeId`：退回动作的目标节点（仅 Start/Approval/Handle 可退回）。
 - 减签每次只能处理一条记录，目标必须是该流程实例当前节点的其他待审批人。
 
+### `FlowActionPrecheckRequest`（动作只读预检）
+
+```json
+{
+  "records": [
+    {
+      "recordId": 123,
+      "formData": { "days": 3 },
+      "advice": {
+        "actionId": "PASS 动作 id",
+        "advice": "同意",
+        "signKey": "签名",
+        "operatorId": 1001,
+        "operatorIdentity": "department1",
+        "forwardOperatorIds": [1002],
+        "manualNodeId": "人工选择分支节点 id",
+        "backNodeId": "退回目标节点 id"
+      }
+    }
+  ]
+}
+```
+
+- 每条记录字段与 `FlowActionRequest` 对齐，但**不接收** `operatorSelectMap` / `operatorSelectOperators`；`operatorId` 与 `operatorIdentity` 由 REST 层按当前会话覆盖；
+- 输入校验与 `/action` 保持一致：`records` 非空、每条 `recordId` / `formData` / `advice` 必填，`advice` 校验 `actionId`、`operatorId` 与意见长度上限，并按同一顺序校验操作人、待办记录、流程运行时、办理权限、节点动作与会话；
+- 响应为 `MultiResponse<FlowActionPrecheckResult>`，每条结果为 `{ "recordId": 123, "manualNodeSelectRequired": false, "manualNodeOptions": [], "options": [NodeOption...] }`，`options` 结构与 `ActionResponse.options` 相同；
+- 仅 `PassAction` 会产生下游需求：预检返回本次提交实际命中的 `APPROVER_SELECT` 节点（开始节点与 `PassAction` 一致，先包含 `INITIATOR_SELECT` 节点），`SCRIPT` 模式或不命中审批人设定节点的记录返回空数组；
+- 与 `PassAction` 的人工节点分支口径一致：若唯一直接下游为 `ManualNode` 且 `advice.manualNodeId` 为空、节点存在 blocks，则本次提交第一步实际需要人工选择分支（`MANUAL_NODE_SELECT`）——预检返回 `manualNodeSelectRequired: true`、`manualNodeOptions` 为可选分支（结构与 `ActionResponse.options` 相同）、`options` 为空；客户端不得把这类记录当作可直接合并批量选人，应提示逐条选择分支后办理；
+- 严格只读：不落库、不推进流程、不产生事件，也不写入审批人分配；候选范围按每条记录各自的 `formData` 与 `advice`（如 `manualNodeId`）计算。
+
 ### `FlowSubProcessResetRequest`（子流程数据重置，独立接口）
 
 ```json
@@ -298,7 +329,7 @@ public interface FlowRecordQueryService {
 ```
 
 - `MANUAL_NODE_SELECT`：通过后需要选择人工节点分支。
-- `OPERATOR_SELECT`：下一节点为发起人设定操作人（`INITIATOR_SELECT`），需要选择操作人（`operators` = 可选范围，`maxOperatorCount` = 最大可选人数，-1 不限制）。
+- `OPERATOR_SELECT`：下一节点为发起人设定操作人（`INITIATOR_SELECT`）或下游审批人设定（`APPROVER_SELECT`），需要选择操作人（`operators` = 可选范围，为空表示不限范围，`maxOperatorCount` = 最大可选人数，-1 不限制）。
 
 ### `FlowContent`（详情响应）
 

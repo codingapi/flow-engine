@@ -4,6 +4,7 @@ import com.codingapi.flow.cache.FlowOperatorLocalThreadCache;
 import com.codingapi.flow.cache.FlowRuntimeScriptLocalCache;
 import com.codingapi.flow.pojo.request.*;
 import com.codingapi.flow.pojo.response.ActionResponse;
+import com.codingapi.flow.pojo.response.FlowActionPrecheckResult;
 import com.codingapi.flow.pojo.response.FlowContent;
 import com.codingapi.flow.pojo.response.FlowForceSyncResult;
 import com.codingapi.flow.pojo.response.ProcessNode;
@@ -77,6 +78,23 @@ public class FlowService {
         FlowRuntimeScriptLocalCache.getInstance().clear();
         FlowActionService flowActionService = new FlowActionService(request, this.repositoryHolder);
         return flowActionService.action();
+    }
+
+    /**
+     * 流程动作只读预检
+     * <p>
+     * 对一批待办记录计算本次提交实际需要的下游操作人设定（与 PassAction 共用需求收集事实源），
+     * 不落库、不推进流程、不产生事件。
+     *
+     * @param request 预检请求
+     * @return 每条记录的预检结果
+     */
+    public List<FlowActionPrecheckResult> precheck(FlowActionPrecheckRequest request) {
+        FlowOperatorLocalThreadCache.getInstance().clear();
+        FlowRuntimeScriptLocalCache.getInstance().clear();
+        FlowActionPrecheckService flowActionPrecheckService =
+                new FlowActionPrecheckService(request, this.repositoryHolder);
+        return flowActionPrecheckService.precheck();
     }
 
     /**
