@@ -7,6 +7,7 @@ import com.codingapi.flow.api.OperatorIdentityHeader;
 import com.codingapi.flow.operator.OperatorIdentity;
 import com.codingapi.flow.pojo.request.*;
 import com.codingapi.flow.pojo.response.ActionResponse;
+import com.codingapi.flow.pojo.response.FlowActionPrecheckResult;
 import com.codingapi.flow.pojo.response.FlowContent;
 import com.codingapi.flow.pojo.response.FlowForceSyncResult;
 import com.codingapi.flow.pojo.response.ProcessNode;
@@ -143,6 +144,19 @@ public class FlowRecordController {
         request.updateOperatorIdentity(loadCurrentOperatorIdentity());
         ActionResponse response = flowService.action(request);
         return SingleResponse.of(response);
+    }
+
+    /**
+     * 流程动作只读预检：对一批待办记录计算本次提交实际需要的下游操作人设定。
+     * <p>输入结构与 {@link FlowActionRequest} 对齐（recordId / formData / advice），
+     * 但不接收 operatorSelect 字段；不落库、不推进流程、不产生事件。</p>
+     */
+    @PostMapping("/precheck")
+    public MultiResponse<FlowActionPrecheckResult> precheck(@RequestBody FlowActionPrecheckRequest request) {
+        FlowService flowService = this.loadFlowService();
+        request.updateOperatorId(loadCurrentOperatorId());
+        request.updateOperatorIdentity(loadCurrentOperatorIdentity());
+        return MultiResponse.of(flowService.precheck(request));
     }
 
     /**

@@ -12,6 +12,7 @@ symbols:
   - FlowRecordService
   - FlowRecordSaveService
   - FlowActionService
+  - FlowActionPrecheckService
   - FlowCreateService
   - FlowDelayTriggerService
   - FlowDetailService
@@ -33,7 +34,7 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 
 提供流程引擎的业务服务层，将复杂的流程操作封装为高内聚的服务接口，解决以下问题：
 
-- **流程操作入口**：`FlowService` 作为流程审批操作的统一入口，支持创建、审批、撤销、删除、催办、子流程重置、二次发起、强制同步
+- **流程操作入口**：`FlowService` 作为流程审批操作的统一入口，支持创建、审批、预检、撤销、删除、催办、子流程重置、二次发起、强制同步
 - **流程设计管理**：`WorkflowService` 管理流程定义的 CRUD 和版本操作
 - **职责分离**：每种操作由独立的 Service 实现（如 `FlowActionService`、`FlowCreateService`），保持单一职责
 - **线程安全**：每次操作前通过 `FlowOperatorLocalThreadCache.clear()` 与 `FlowRuntimeScriptLocalCache.clear()` 清理线程缓存
@@ -46,6 +47,7 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 |------|------|
 | `create(FlowCreateRequest)` | 创建流程实例，返回流程 ID |
 | `action(FlowActionRequest)` | 执行审批动作（通过/驳回/转办等） |
+| `precheck(FlowActionPrecheckRequest)` | 动作只读预检：返回每条记录本次提交需要设定的下游审批人节点（REST 端点 `POST /api/cmd/record/precheck`），不落库、不推进、不产生事件 |
 | `revoke(FlowRevokeRequest)` | 撤销流程 |
 | `delete(FlowDeleteRequest)` | 作废尚未流转（位于开始节点且无后续记录）的流程实例 |
 | `urge(FlowUrgeRequest)` | 催办 |
@@ -69,6 +71,7 @@ content_hash: 48847288af1a4551b8327e398d01a8ec4de643dce1c049b90dcdc8ad0134df3b
 |------|------|
 | `FlowCreateService` | 创建流程实例，初始化节点和记录 |
 | `FlowActionService` | 执行审批动作，驱动流程流转 |
+| `FlowActionPrecheckService` | 动作只读预检：与 `PassAction` 共用 `ApproverSelectNodeCollector` 收集下游审批人设定需求，校验口径与 `FlowActionService` 对齐 |
 | `FlowRevokeService` | 撤销流程实例 |
 | `FlowDeleteService` | 作废尚未流转的流程实例 |
 | `FlowDetailService` | 查询流程详情和当前状态 |

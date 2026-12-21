@@ -13,6 +13,7 @@ symbols:
   - ActionType
   - FlowActionFactory
   - PassAction
+  - ApproverSelectNodeCollector
   - RejectAction
   - TransferAction
   - ReturnAction
@@ -80,6 +81,16 @@ content_hash: 0ec57b5fb719f4df594be65eda1e92ba172dad9dfb2aa8f9ec272b275e0a8321
 | `batchable()` | 是否支持合并批量提交，默认 `true` |
 | `run(FlowSession)` | 执行动作（触发流程流转） |
 | `generateRecords(FlowSession)` | 生成流程记录 |
+
+### 下游审批人设定需求收集
+
+`PassAction` 通过 `ApproverSelectNodeCollector` 收集下游命中且尚未分配审批人的 `APPROVER_SELECT` 节点，作为 `OPERATOR_SELECT` 响应的唯一真源；动作只读预检（`FlowActionPrecheckService`）复用同一收集器，保证预检结果与实际提交口径一致。
+
+| 项 | 说明 |
+|------|------|
+| 构造 | `new ApproverSelectNodeCollector(flowSession)` |
+| 入口 | `collect(List<IFlowNode> nextNodes)` 返回需求节点 `NodeOption` 列表 |
+| 判定 | 仅收集 `APPROVER_SELECT` 且 `OperatorAssignmentService.hasAssignment` 为 `false` 的节点；条件分支按当前会话数据实际命中的分支递归 |
 
 ### BaseAction 扩展
 
