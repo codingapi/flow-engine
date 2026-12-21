@@ -9,6 +9,7 @@ import com.codingapi.flow.context.GatewayContext;
 import com.codingapi.flow.event.FlowEventPublisher;
 import com.codingapi.flow.event.IFlowEvent;
 import com.codingapi.flow.event.IFlowEventPublisher;
+import com.codingapi.flow.exception.FlowExecutionException;
 import com.codingapi.flow.exception.FlowNotFoundException;
 import com.codingapi.flow.exception.FlowStateException;
 import com.codingapi.flow.exception.FlowValidationException;
@@ -409,6 +410,65 @@ class FlowIssue346PassPrecheckTest {
         assertFalse(result.isManualNodeSelectRequired());
         assertTrue(result.getManualNodeOptions().isEmpty());
         assertTrue(result.getOptions().isEmpty());
+        assertTrue(factory.flowRecordRepository.get(bRecord.getId()).isTodo());
+    }
+
+    /**
+     * 场景：自定义动作静态指向非 PASS 动作时，预检按其目标分辨率返回空需求，
+     * 不执行脚本也不推进流程。
+     */
+    @Test
+    void should_return_empty_precheck_for_custom_non_pass_target() {
+        User creator = new User(1, "creator");
+        User boss = new User(2, "boss");
+        User candidate = new User(3, "candidate");
+        save(creator, boss, candidate);
+
+        ApprovalNode bNode = approvalNode("B审批", "def run(request){return [2]}", true);
+        CustomAction customSave = CustomAction.defaultAction();
+        customSave.setTitle("自定义保存");
+        customSave.setScriptRef(FlowScriptRef.of("def run(request){return 'SAVE'}"));
+        bNode.actionManager().getActions().add(customSave);
+        ApprovalNode cNode = approverSelectNode("C审批人设定", "def run(request){return [3]}", 1);
+        Workflow workflow = workflow(creator, bNode, cNode);
+        factory.workflowService.saveWorkflow(workflow);
+
+        Map<String, Object> data = data(1);
+        FlowRecord bRecord = createAtBoss(workflow, creator, boss, data);
+
+        List<FlowActionPrecheckResult> results = factory.flowService.precheck(precheckRequest(
+                precheckItem(bRecord, data, customSave.id(), boss.getUserId())));
+
+        assertEquals(1, results.size());
+        FlowActionPrecheckResult result = results.get(0);
+        assertFalse(result.isConfirmationUndetermined());
+        assertFalse(result.isManualNodeSelectRequired());
+        assertTrue(result.getOptions().isEmpty());
+        assertTrue(factory.flowRecordRepository.get(bRecord.getId()).isTodo());
+    }
+
+    /**
+     * 场景：自定义动作静态指向当前节点不存在的动作类型时，预检与正式执行一致抛出未找到异常。
+     */
+    @Test
+    void should_reject_precheck_when_custom_target_action_not_found() {
+        User creator = new User(1, "creator");
+        User boss = new User(2, "boss");
+        save(creator, boss);
+
+        ApprovalNode bNode = approvalNode("B审批", "def run(request){return [2]}", true);
+        CustomAction customUnknown = CustomAction.defaultAction();
+        customUnknown.setTitle("自定义未知");
+        customUnknown.setScriptRef(FlowScriptRef.of("def run(request){return 'UNKNOWN_ACTION'}"));
+        bNode.actionManager().getActions().add(customUnknown);
+        Workflow workflow = workflow(creator, bNode);
+        factory.workflowService.saveWorkflow(workflow);
+
+        Map<String, Object> data = data(1);
+        FlowRecord bRecord = createAtBoss(workflow, creator, boss, data);
+
+        assertThrows(FlowExecutionException.class, () -> factory.flowService.precheck(precheckRequest(
+                precheckItem(bRecord, data, customUnknown.id(), boss.getUserId()))));
         assertTrue(factory.flowRecordRepository.get(bRecord.getId()).isTodo());
     }
 
