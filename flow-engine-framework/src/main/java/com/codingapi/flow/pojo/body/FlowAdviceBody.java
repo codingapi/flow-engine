@@ -17,7 +17,7 @@ import java.util.Map;
  */
 @Data
 @NoArgsConstructor
-public class FlowAdviceBody {
+public class FlowAdviceBody implements IFlowActionAdvice {
 
     /**
      * 审批意见最大长度（与前端默认 maxLength 保持一致）

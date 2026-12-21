@@ -53,6 +53,21 @@ public class CustomAction extends BaseAction {
     }
 
 
+    /**
+     * 静态解析脚本返回的目标动作类型（不执行自定义脚本）。
+     *
+     * <p>前端事件动作、缺少脚本或动态脚本（无法静态判定）返回 {@code null}；
+     * 只读预检据此返回明确的「无法判定」信号，避免误判为空需求。
+     *
+     * @return 目标动作类型；无法静态判定时返回 {@code null}
+     */
+    public String resolveStaticTriggerType() {
+        if (StringUtils.hasText(triggerFrontEvent)) {
+            return null;
+        }
+        return script == null ? null : script.resolveStaticTriggerType();
+    }
+
     @Override
     public void run(FlowSession flowSession) {
         if (StringUtils.hasText(triggerFrontEvent)) {

@@ -67,7 +67,8 @@ content_hash: b476b5ae6fa7f1d9c55e315240f11135b748ee3ef751b88f92084996dd7bfe28
 | 方法 | 说明 |
 |------|------|
 | `verifyNode(FlowForm)` | 流程配置验证 |
-| `verifySession(FlowSession)` | 执行前会话验证 |
+| `verifySession(FlowSession)` | 执行前会话验证（正式提交口径） |
+| `verifySession(FlowSession, FlowSessionVerifyScope)` | 按校验范围验证会话（`PRECHECK` 可跳过弹框输入项必填） |
 | `strategyType()` | 返回策略类型标识（默认类名） |
 
 ### 策略工厂

@@ -17,6 +17,7 @@ import com.codingapi.flow.node.nodes.StartNode;
 import com.codingapi.flow.node.nodes.SubProcessNode;
 import com.codingapi.flow.record.FlowRecord;
 import com.codingapi.flow.session.FlowSession;
+import com.codingapi.flow.session.FlowSessionVerifyScope;
 import com.codingapi.flow.session.IRepositoryHolder;
 import com.codingapi.flow.strategy.node.INodeStrategy;
 import lombok.Getter;
@@ -237,11 +238,17 @@ public abstract class BaseFlowNode implements IFlowNode {
 
     @Override
     public void verifySession(FlowSession session) {
+        IFlowAction action = session.getAdvice() == null ? null : session.getAdvice().getAction();
+        verifySession(session, action, FlowSessionVerifyScope.SUBMIT);
+    }
+
+    @Override
+    public void verifySession(FlowSession session, IFlowAction action, FlowSessionVerifyScope scope) {
         ActionManager actionManager = this.actionManager();
-        actionManager.verifySession(session);
+        actionManager.verifySession(session, action, scope);
 
         NodeStrategyManager nodeStrategyManager = this.strategyManager();
-        nodeStrategyManager.verifySession(session);
+        nodeStrategyManager.verifySession(session, scope);
     }
 
     @Override

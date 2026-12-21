@@ -13,6 +13,10 @@ symbols:
   - ActionType
   - FlowActionFactory
   - PassAction
+  - ActionConfirmation
+  - PassActionConfirmationResolver
+  - ApproverSelectNodeCollector
+  - ManualNodeSelectResolver
   - RejectAction
   - TransferAction
   - ReturnAction
@@ -80,6 +84,25 @@ content_hash: 0ec57b5fb719f4df594be65eda1e92ba172dad9dfb2aa8f9ec272b275e0a8321
 | `batchable()` | 是否支持合并批量提交，默认 `true` |
 | `run(FlowSession)` | 执行动作（触发流程流转） |
 | `generateRecords(FlowSession)` | 生成流程记录 |
+
+### 下游审批人设定需求收集
+
+`PassAction` 通过 `PassActionConfirmationResolver` 统一计算提交前确认需求，返回 `ActionConfirmation`：先由 `ManualNodeSelectResolver` 判定是否唯一直接下游为 `ManualNode` 且本次尚未指定 `manualNodeId`，是则返回人工分支需求（`MANUAL_NODE_SELECT`）；否则通过 `ApproverSelectNodeCollector` 收集下游命中且尚未分配审批人的 `APPROVER_SELECT` 节点（开始节点还包含 `INITIATOR_SELECT`），作为 `OPERATOR_SELECT` 响应的唯一真源。动作只读预检（`FlowActionPrecheckService`）复用同一判定器与 `ActionConfirmation`，保证预检结果与实际提交口径一致。
+
+| 项 | 说明 |
+|------|------|
+| 构造 | `new PassActionConfirmationResolver(flowSession)`；底层为 `new ManualNodeSelectResolver(flowSession)` 与 `new ApproverSelectNodeCollector(flowSession)` |
+| 入口 | `PassActionConfirmationResolver.resolve()` 返回 `ActionConfirmation`；`ActionConfirmation.isManualNodeSelectRequired()` / `hasOperatorSelectOptions()` / `requiresConfirmation()` 回答「是否需要确认」；`ApproverSelectNodeCollector.collect(List<IFlowNode> nextNodes)` 返回需求节点 `NodeOption` 列表；`ManualNodeSelectResolver.resolve(List<IFlowNode> nextNodes)` 需要人工选分支时返回分支 `NodeOption` 列表，否则返回 `null` |
+| 判定（审批人设定） | 仅收集 `APPROVER_SELECT` 且 `OperatorAssignmentService.hasAssignment` 为 `false` 的节点；条件分支按当前会话数据实际命中的分支递归 |
+| 判定（人工分支） | 仅在 `nextNodes` 唯一且类型为 `MANUAL`、`advice.manualNode` 为空且 `blocks` 非空时触发，优先于 `INITIATOR_SELECT` / `APPROVER_SELECT` 收集 |
+
+### 自定义动作与只读预检对齐
+
+`CustomAction` 可通过 `resolveStaticTriggerType()` 静态解析脚本返回的目标动作类型（不执行脚本），仅在唯一 `return` 且返回单个字符串字面量时可确定；动态表达式、多个 `return`、控制流、前端事件等返回 `null`。只读预检对静态目标为 `PassAction` 的自定义动作按目标动作的校验与确认需求口径输出；无法静态判定时返回 `FlowActionPrecheckResult.undetermined(recordId)`（`confirmationUndetermined: true`），不把不确定情况静默当作空需求。
+
+### 会话校验范围
+
+`FlowSessionVerifyScope`（`SUBMIT` / `PRECHECK`）显式区分正式提交与只读预检的校验口径：`INodeStrategy.verifySession(FlowSession, FlowSessionVerifyScope)` 与 `ActionManager.verifySession(FlowSession, IFlowAction, FlowSessionVerifyScope)` 共用同一套校验逻辑；`PRECHECK` 跳过 `PassAction` 的意见必填与签名必填（弹框输入字段），保留业务表单必填等校验。
 
 ### BaseAction 扩展
 
