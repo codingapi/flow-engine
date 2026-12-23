@@ -335,6 +335,7 @@ category.subcategory.errorType
 - [docs/manual](docs/manual/README.md) - 使用手册
 - [docs/conventions](docs/conventions/index.md) - 项目开发规范
 - [docs/capabilities](docs/capabilities/index.md) - 可复用能力知识库
+- [docs/ci-gates.md](docs/ci-gates.md) - CI 门禁说明（Build & Test、framework 依赖边界、regression-guard）
 
 ## 测试
 
