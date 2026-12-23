@@ -1,6 +1,5 @@
 package com.codingapi.flow.node;
 
-// regression-guard drill: 仅用于演练的无行为改动注释
 /**
  * 节点类型
  */
