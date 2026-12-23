@@ -53,3 +53,5 @@ build/
 
 ### serena ###
 .serena
+### verification artifacts ###
+artifacts/

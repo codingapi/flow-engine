@@ -110,7 +110,7 @@ class FlowIssue264DataLayerApproverAdjustTest {
 
         FlowRecord record = template.create(session);
         // 加入同一节点实例分组（fromId 相同），并指定顺序槽位与隐藏标记
-        record.resetAddAudit(template.getFromId(), nodeOrder, operator.getUserId(), hidden);
+        record.resetAddAudit(template.getFromId(), nodeOrder, operator, hidden);
         record.cleanAction();
         record.setId(0);
         return record;

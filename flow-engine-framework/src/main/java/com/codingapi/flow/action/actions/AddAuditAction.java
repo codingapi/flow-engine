@@ -12,7 +12,6 @@ import com.codingapi.flow.event.FlowRecordTodoEvent;
 import com.codingapi.flow.event.IFlowEvent;
 import com.codingapi.flow.exception.FlowExecutionException;
 import com.codingapi.flow.generator.FlowIDGeneratorGatewayContext;
-import com.codingapi.flow.manager.NodeStrategyManager;
 import com.codingapi.flow.manager.OperatorManager;
 import com.codingapi.flow.node.IFlowNode;
 import com.codingapi.flow.operator.IFlowOperator;
@@ -124,18 +123,13 @@ public class AddAuditAction extends BaseAction {
         }
 
         long fromId = currentRecord.getFromId();
-        // 构建加签的记录
+        boolean sequence = currentNode.strategyManager().isSequenceMultiOperatorType();
+        // 构建加签的记录：每个被加签人对应一条新记录，直接以被加签人作为新记录操作人（issue #354）
         for (IFlowOperator operator : auditOperators) {
-            List<FlowRecord> records = currentNode.generateCurrentRecords(flowSession.updateSession(operator));
-            for (FlowRecord record : records) {
-                NodeStrategyManager nodeStrategyManager = currentNode.strategyManager();
-                if (nodeStrategyManager.isSequenceMultiOperatorType()) {
-                    record.resetAddAudit(fromId, ++maxNodeOrder, operator.getUserId(), true);
-                } else {
-                    record.resetAddAudit(fromId, ++maxNodeOrder, operator.getUserId(), false);
-                }
-            }
-            flowRecords.addAll(records);
+            FlowRecord record = currentRecord.create(flowSession.updateSession(operator));
+            record.cleanAction();
+            record.resetAddAudit(fromId, ++maxNodeOrder, operator, sequence);
+            flowRecords.add(record);
         }
 
         for (FlowRecord record : flowRecords) {

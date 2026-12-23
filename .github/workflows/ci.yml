@@ -9,6 +9,20 @@ on:
     branches:
       - main
       - dev
+  workflow_dispatch:
+    inputs:
+      pr_branch:
+        description: '待检查的 PR 分支名（留空仅运行脚本自测）'
+        required: false
+        default: ''
+      pr_body:
+        description: '待检查的 PR 描述文本'
+        required: false
+        default: ''
+      base_ref:
+        description: '对比的基线分支'
+        required: false
+        default: 'dev'
 
 concurrency: ${{ github.workflow }}-${{ github.ref }}
 
@@ -65,3 +79,28 @@ jobs:
 
       - name: Install
         run: ./mvnw install -P travis -DskipTests
+
+  regression-guard:
+    name: regression-guard
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    env:
+      PR_BRANCH: ${{ github.event_name == 'pull_request' && github.head_ref || inputs.pr_branch }}
+      PR_BODY: ${{ github.event_name == 'pull_request' && github.event.pull_request.body || inputs.pr_body }}
+      BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || inputs.base_ref || 'dev' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Self-test regression guard script
+        run: bash scripts/ci/test_check_regression_guard.sh
+
+      - name: Check regression guard
+        if: github.event_name == 'pull_request' || inputs.pr_branch != ''
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          BASE_SHA=$(git merge-base "origin/$BASE_REF" HEAD)
+          git diff --diff-filter=AM --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr-diff.txt"
+          bash scripts/ci/check_regression_guard.sh --branch "$PR_BRANCH" --body "$PR_BODY" --diff-file "$RUNNER_TEMP/pr-diff.txt"

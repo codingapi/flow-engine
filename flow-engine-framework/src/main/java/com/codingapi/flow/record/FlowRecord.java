@@ -815,12 +815,14 @@ public class FlowRecord {
     }
 
     /**
-     * 重置加签节点信息
+     * 重置加签节点信息，并同步写入被加签人的账号、姓名、身份（issue #354）。
      */
-    public void resetAddAudit(long fromId, int nodeOrder, long currentOperatorId, boolean hidden) {
+    public void resetAddAudit(long fromId, int nodeOrder, IFlowOperator currentOperator, boolean hidden) {
         this.fromId = fromId;
         this.nodeOrder = nodeOrder;
-        this.currentOperatorId = currentOperatorId;
+        this.currentOperatorId = currentOperator.getUserId();
+        this.currentOperatorName = currentOperator.getName();
+        this.currentOperatorIdentity = OperatorIdentity.of(currentOperator).value();
         this.hidden = hidden;
     }
 
