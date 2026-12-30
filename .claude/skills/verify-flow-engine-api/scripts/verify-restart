@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""验证示例进程停止期间到期的延迟任务在同一 H2 上重启后恢复。"""
+import argparse
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import tempfile
+import time
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+common = runpy.run_path(str(HERE / "verify-api"))
+ROOT, W, QR = (common[key] for key in ("ROOT", "W", "QR"))
+CODE = "verify-restart"
+DELAY = 8
+
+
+def now():
+    return time.time_ns() // 1_000_000
+
+
+def verify(options):
+    jar = ROOT / "scripts/server.jar"
+    if not jar.is_file():
+        raise SystemExit("请先构建 scripts/server.jar")
+    out = ROOT / "artifacts/verify-flow-engine-api" / options.run_id
+    out.mkdir(parents=True, exist_ok=False)
+    report = dict(runId=options.run_id, ok=False, steps=[], delaySeconds=DELAY)
+    state = Path(tempfile.mkdtemp(prefix="flow-restart-"))
+    run = state / ("run-" + options.run_id)
+    env = dict(os.environ, SPRING_DATASOURCE_USERNAME="sa", SPRING_DATASOURCE_PASSWORD="",
+               FLOW_VERIFY_STATE_ROOT=str(state), FLOW_VERIFY_EVIDENCE_DIR=str(out),
+               FLOW_VERIFY_RUN_ID=options.run_id, FLOW_VERIFY_PORT=str(options.port),
+               FLOW_VERIFY_JAR=str(jar), FLOW_VERIFY_REBUILD="0")
+
+    def control(stage, action, keep=False):
+        result = subprocess.run([str(HERE / "flow-verify.sh"), action], cwd=ROOT, text=True,
+                                env=dict(env, FLOW_VERIFY_KEEP_RUN_DIR=str(int(keep))), stdout=subprocess.PIPE)
+        (out / f"{stage}-{action}.txt").write_text(result.stdout)
+        result.check_returncode()
+        return result.stdout
+
+    def launch(stage):
+        fields = dict(line.split("=", 1) for line in control(stage, "launch").splitlines() if "=" in line)
+        health = control(stage, "doctor")
+        sha = re.search(r"launch state \(([a-f0-9]{64})\)", health)[1]
+        assert report.setdefault("jarSha256", sha) == sha
+        report[stage + "Pid"] = int(fields["PID"])
+        assert fields["BASE_URL"] == report.setdefault("url", fields["BASE_URL"])
+        print(f"{stage} PID {fields['PID']} 健康检查通过", flush=True)
+
+    def stored(stage):
+        control(stage, "cleanup", keep=True)
+        report[stage + "StoppedAt"] = now()
+        assert (run / "example.db.mv.db").is_file()
+        # 离线只读查询，禁止自动创建空库。只取本轮的延迟任务。
+        sql = ("SELECT 'TASK=' || trigger_time || ':' || current_record_id FROM t_flow_delay_task "
+               f"WHERE work_code='{CODE}'")
+        query = subprocess.run(["java", "-cp", str(state / "h2.jar"), "org.h2.tools.Shell",
+                                "-url", f"jdbc:h2:file:{run}/example.db;IFEXISTS=TRUE;ACCESS_MODE_DATA=r",
+                                "-user", "sa", "-password", "", "-sql", sql], text=True,
+                               stdout=subprocess.PIPE, check=True)
+        (out / f"{stage}-h2.txt").write_text(query.stdout)
+        rows = re.findall(r"^TASK=(\d+):(\d+)", query.stdout, re.M)
+        assert f"({len(rows)} row" in query.stdout, query.stdout
+        report[stage + "Tasks"] = len(rows)
+        return rows
+
+    try:
+        with zipfile.ZipFile(jar) as package:
+            driver, = [p for p in package.namelist() if p.startswith("BOOT-INF/lib/h2-") and p.endswith(".jar")]
+            (state / "h2.jar").write_bytes(package.read(driver))
+        launch("before")
+        api = common["Api"](report["url"], out, common["expected_routes"]())
+        report["steps"] = api.steps
+        api.prepare()
+        draft = common["design"](api, CODE)
+        delay = common["node"](api, "DELAY")
+        strategy = next(s for s in delay["strategies"] if s["strategyType"] == "DelayStrategy")
+        strategy.update(type="SECOND", time=str(DELAY))
+        audit = common["node"](api, "APPROVAL")
+        assigned = next(s for s in audit["strategies"] if s["strategyType"] == "OperatorLoadStrategy")
+        assigned["script"]["content"] = "def run(request){ return [%dL] }" % api.users["user1"]
+        draft["nodes"][1:1] = [delay, audit]
+        flow = api.request(W + "save", draft)
+        title = "延迟恢复-" + options.run_id
+        start = api.create(title, workflow=flow)
+        report["processId"] = start["processId"]
+        api.approve(start, "admin")
+
+        def active():
+            return [r for r in api.records("todo").values() if r["workCode"] == CODE]
+
+        def running():
+            return [r["processId"] for r in api.request(QR + "running", workCode=CODE, **common["PAGE"])["list"]]
+
+        assert not active() and running() == [start["processId"]]
+        (trigger, record), = stored("before")
+        report.update(triggerTime=int(trigger), delayRecordId=record)
+        assert report["beforeStoppedAt"] < int(trigger), "首个进程未在到期前停止"
+        print("已核对 H2 中的待触发任务，等待停机期间到期", flush=True)
+        time.sleep(max(0, (int(trigger) + 100 - now()) / 1000))
+        report["restartAt"] = now()
+        assert report["restartAt"] > int(trigger)
+        launch("after")
+        assert report["beforePid"] != report["afterPid"]
+        api.login("admin", "admin")
+        api.login("user1", "123456")
+        deadline = time.monotonic() + 15
+        while not (todos := active()) and time.monotonic() < deadline:
+            time.sleep(0.5)
+        todo, = todos
+        detail = api.detail(todo["recordId"])
+        assert detail["processId"] == start["processId"] and detail["nodeType"] == "APPROVAL"
+        assert detail["todos"][0]["data"]["subject"] == title
+        report["approvalRecordId"] = todo["recordId"]
+        api.approve(detail)
+        finished = api.records("done")[todo["recordId"]]
+        assert finished["recordState"] == 1 and finished["flowState"] == 2
+        assert not active() and not running()
+        assert not stored("after")
+    finally:
+        try:
+            if (run / "state.env").is_file():
+                control("final", "cleanup")
+            (state / "h2.jar").unlink(missing_ok=True)
+            state.rmdir()
+            report["cleanup"] = True
+            assert all((out / s["file"]).is_file() for s in report["steps"])
+            report["evidenceAfterCleanup"] = True
+        finally:
+            common["save_json"](out / "summary.json", report)
+    report["ok"] = True
+    common["save_json"](out / "summary.json", report)
+    print(f"延迟任务跨进程恢复、审批办结和任务清理核验通过，证据见 {out}")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("禁止关闭断言")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--port", type=int, required=True)
+    args = parser.parse_args()
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,79}", args.run_id):
+        parser.error("运行编号须以字母或数字开头，只含字母、数字、下划线或连字符，最多 80 位")
+    if not 1024 <= args.port <= 65535:
+        parser.error("端口须在 1024 至 65535 之间")
+    verify(args)

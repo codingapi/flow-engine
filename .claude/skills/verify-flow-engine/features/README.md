@@ -1,8 +1,21 @@
 # Flow Engine 特性验证地图
 
+> 模块 `app-pc` · 范围为桌面浏览器 · 前置见[运行说明](../SKILL.md)。
+
 本目录是 Flow Engine 示例应用（PC 端 `app-pc`，由 `scripts/server.jar` 提供服务）用户可见行为验证的维护源。驱动应用前先读本索引，再按对应特性文件执行。
 
 范围说明：`scripts/package.sh` 只把 `flow-frontend/apps/app-pc` 打进 jar；移动端 `app-mobile` 不在这条验证路径内。
+
+## 执行全图
+
+仓库根目录执行以下两条独立命令，使用隔离 Chrome 和 H2。运行前按[技能说明](../SKILL.md)安装驱动并打包。相同编号不可覆盖已有证据。
+
+```bash
+.claude/skills/verify-flow-engine/scripts/pc.mjs --run-id pc-journeys --feature all --port 19421
+.claude/skills/verify-flow-engine/scripts/designer.mjs --run-id pc-designer-final --port 19461
+```
+
+按页复现时优先执行页面首条自动命令。下方 `proof` 约定用于拆分操作定位。项目其他入口见[全项目地图](../../../../.cursor/skills/verify-flow-engine/features/README.md)、[移动端](../../verify-flow-mobile/features/README.md)和[HTTP](../../verify-flow-engine-api/features/README.md)。
 
 ## Baseline preconditions
 
@@ -19,7 +32,7 @@
 ## Driving conventions
 
 - 所有命令在仓库根目录执行；`control-flow-engine` 完整路径是 `.claude/skills/verify-flow-engine/scripts/control-flow-engine`。命令按原样执行，引号、中文名称和参数不要改写。
-- 浏览器操作统一走 `control-flow-engine browser ...`，服务器生命周期走 `server ...` / `down`。
+- 手工浏览器操作走 `control-flow-engine browser ...`，服务器生命周期走 `server ...` / `down`。
 - 优先用无障碍角色和可访问名称（`--role` + `--name`）；命令里的名称可以省略 Ant Design 自动插入的空格（例如快照显示 `通 过`，命令写 `--name "通过"`）。
 - 同名可见元素多个时用 `--index N`（从 0 开始）；没有关联 label 的输入框用 `--name ""` 加 `--index` 区分。
 - 设计器表单控件用 `browser field --label <表单label> --value <值>`（支持 input/Select/Switch）；表单项内的按钮用 `browser click-in --label <表单label> --text <按钮文案>`。
@@ -61,7 +74,7 @@
 - [流程配置：基本信息与表单设计](./workflow-design-form.md) — 流程标题/备注/编码、发起人范围脚本、字段与子表、导入表单入口、保存。
 - [流程配置：画布、节点与策略](./workflow-design-canvas.md) — 11 种节点添加、分支容器、节点侧栏策略脚本、按钮配置、自定义按钮、字段权限、更多参数。
 - [流程配置：版本、导入导出与导出文件](./workflow-versions-io.md) — 版本另存/重命名/切换/删除、导出 JSON、导入与编码冲突、重置导入。
-- [流程模拟（Mock 测试）](./workflow-mock.md) — 管理员 `/mock` 页面、模拟发起与审批、模拟记录隔离与关闭模拟。
+- [流程模拟（Mock 测试）](./workflow-mock.md) — 登录后 `/mock` 页面（服务端校验流程管理员）、模拟发起与审批、模拟记录隔离与关闭模拟。
 - [审批动作与流程管理操作](./approval-actions.md) — 通过/拒绝/保存/退回/转办/委派/加签/减签、撤回/催办/重新发起、关闭、强制同步、自定义按钮。
 - [复杂流程：分支、路由与特殊节点](./complex-routing-flows.md) — 条件分支配置与 yes/no 执行、并行/包容/人工分支、路由/延迟/抄送/办理/触发/子流程节点。
 - [复杂流程：审批节点策略与字段权限](./complex-approval-strategies.md) — 操作人设定、多人审批策略、相同人员、超时、合并审批、撤回、重新提交、异常配置、权限开关。

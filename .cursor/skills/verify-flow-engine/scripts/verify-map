@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""用独立实例执行完整功能地图。各组独立保留原始结果，失败不会跳过其他组。"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+SKILLS = ROOT / ".claude/skills"
+PC = SKILLS / "verify-flow-engine"
+MOBILE = SKILLS / "verify-flow-mobile"
+API = SKILLS / "verify-flow-engine-api"
+OUTPUT = ROOT / "artifacts"
+COMMANDS = {
+    "pc": [PC / "scripts/pc.mjs", "--feature", "all", "--port", "19421"],
+    "designer": [PC / "scripts/designer.mjs", "--port", "19462"],
+    "mobile": [MOBILE / "scripts/mobile.mjs", "--feature", "all", "--port", "19440"],
+    "api": [API / "scripts/verify-api", "--feature", "all", "--port", "19451"],
+    "restart": [API / "scripts/verify-restart", "--port", "19453"],
+    "libraries": [HERE / "verify-libraries", "--scope", "all"],
+}
+
+
+def pages(skill):
+    folder = skill / "features"
+    actual = {p.stem for p in folder.glob("*.md") if p.stem != "README"}
+    index = (folder / "README.md").read_text()
+    for name in actual:
+        assert index.count("(./" + name + ".md)") == 1, (folder, name)
+        page = (folder / (name + ".md")).read_text()
+        h = re.findall(r"^## (.+)$", page, re.M)
+        assert len(h) == 4 and h[:2] == ["Sub-features", "How to get to it (user POV)"], name
+        assert h[2].startswith("Driving it with ") and h[3] == "Gotchas" and "--run-id " in page, name
+    listed = re.findall(r"\]\(\./([a-z0-9-]+)\.md\)", index)
+    assert actual and actual == set(listed), (folder, actual ^ set(listed))
+    return actual
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def pair(base):
+    for extension in [".txt", ".png"]:
+        assert Path(str(base) + extension).stat().st_size > 0, base
+
+
+def collect(run, digest):
+    pc = OUTPUT / PC.name / (run + "-pc")
+    design = OUTPUT / PC.name / (run + "-designer")
+    mobile = OUTPUT / MOBILE.name / (run + "-mobile")
+    api = OUTPUT / API.name / (run + "-api")
+    lib = OUTPUT / "verify-libraries" / (run + "-libraries")
+    desk = read(design / "summary.json")
+    phone = read(mobile / "results.json")
+    http = read(api / "summary.json")
+    restore = read(OUTPUT / API.name / (run + "-restart") / "summary.json")
+    assert restore["runId"] == run + "-restart" and restore["ok"] and restore["cleanup"]
+    assert restore["jarSha256"] == digest and restore["evidenceAfterCleanup"]
+    assert restore["beforeStoppedAt"] < restore["triggerTime"] < restore["restartAt"]
+    assert restore["beforeTasks"] == 1 and restore["afterTasks"] == 0
+    assert restore["beforePid"] != restore["afterPid"]
+    suites = read(lib / "suites.json")
+    assert desk["runId"] == run + "-designer" and desk["cleaned"] and desk["status"] == "passed"
+    assert phone["run"] == run + "-mobile" and http["runId"] == run + "-api"
+    assert desk["jar"] == digest == phone["jarSha256"] == http["jarSha256"]
+    sections = {item["section"] for item in desk["results"]}
+    for item in desk["results"]:
+        pair(design / item["section"] / item["action"])
+    pc_pages = pages(PC)
+    journeys = set()
+    pc_checks = {}
+    for name in pc_pages - sections:
+        source = (PC / "features" / (name + ".md")).read_text()
+        cases = set(re.findall(r"pc\.mjs .*?--feature ([a-z-]+)", source))
+        assert cases, name
+        journeys.update(cases)
+        pc_checks[name] = sorted(cases)
+    assert sections <= pc_pages and journeys == {p.parent.name for p in pc.glob("*/result.json")}
+    for name in journeys:
+        folder = pc / name
+        result = read(folder / "result.json")
+        assert result["run"] == run + "-pc" and result["name"] == name and result["jar"] == digest
+        assert result["status"] == "PASS" and "scratch removed:" in (folder / "instance.log").read_text()
+        shots = list(folder.glob("*.png"))
+        assert len(shots) >= 2
+        for shot in shots:
+            pair(shot.with_suffix(""))
+    assert (pc / "action-custom/event.txt").read_text().strip() == "compile"
+    assert read(pc / "workflow-mock/closed.json")["code"] == "mock.instance.notFound"
+    mobile_cases = set()
+    mobile_pages = pages(MOBILE)
+    for name in mobile_pages:
+        source = (MOBILE / "features" / (name + ".md")).read_text()
+        section = source.split("## Sub-features")[1].split("## How to get")[0]
+        mobile_cases.update((name, label) for label in re.findall(r"^- `([a-z-]+)`", section, re.M))
+    assert mobile_cases == {(case["feature"], case["name"]) for case in phone["results"]}
+    assert len(mobile_cases) == len(phone["results"])
+    assert "scratch removed:" in (mobile / "lifecycle.log").read_text()
+    for case in phone["results"]:
+        path = mobile / case["feature"] / case["name"]
+        steps = (path / "steps.jsonl").read_text().splitlines()
+        shots = [json.loads(line)["proof"] for line in steps if "proof" in json.loads(line)]
+        assert shots, case
+        for shot in shots:
+            pair(path / shot)
+    assert pages(API) == set(http["passed"]) == set(http["selected"])
+    assert http["ok"] and http["cleanup"] and http["evidenceAfterCleanup"] and not http["missing"]
+    assert set(http["covered"]) == set(http["expected"]) and all((api / t["file"]).is_file() for t in http["steps"])
+    assert suites["scope"] == "all" and suites["ok"] and suites["total"] == suites["passed"]
+    library_pages = pages(HERE.parent)
+    assert library_pages == {s["feature"] for s in suites["suites"]}
+    lib_counts = {name: sum(len(s["tests"]) for s in suites["suites"] if s["feature"] == name)
+                  for name in sorted(library_pages)}
+    assert sum(lib_counts.values()) == suites["total"]
+    total = len(pc_pages) + len(mobile_pages) + len(http["passed"]) + len(library_pages)
+    failed = sorted({c["feature"] for c in phone["results"] if not c["passed"]})
+    return dict(pages=total, pagesPassed=total-len(failed), failedMobilePages=failed, restart=restore["ok"],
+                restartRequests=len(restore["steps"]),
+                pcPages=len(pc_pages), pcJourneys=sorted(journeys), pcChecks=dict(sorted(pc_checks.items())),
+                designerPages=sorted(sections), libraryCounts=lib_counts,
+                designerChecks=len(desk["results"]), mobile=phone["results"], apiPages=http["passed"],
+                routes=len(http["covered"]), requests=len(http["steps"]), libraryTests=suites["total"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    opts = parser.parse_args()
+    run = opts.run_id
+    if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]{0,55}", run):
+        parser.error("请选择安全的运行编号")
+    folder = OUTPUT / "verify-map" / run
+    folder.mkdir(parents=True, exist_ok=False)
+    digest = hashlib.sha256((ROOT / "scripts/server.jar").read_bytes()).hexdigest()
+    status = dict(run=run, jar=digest, exits={}, complete=False, passed=False)
+    for key, checkout in [("repository", ROOT), ("frontend", ROOT / "flow-frontend")]:
+        status[key] = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip()
+    expected = subprocess.check_output(["git", "rev-parse", "HEAD:flow-frontend"], cwd=ROOT, text=True).strip()
+    if status["frontend"] != expected:
+        raise SystemExit("前端版本与父仓库引用不一致，请在干净副本按记录检出子模块")
+
+    def launch(name):
+        print("开始验证", name, flush=True)
+        with (folder / (name + ".log")).open("w") as log:
+            result = subprocess.run([*COMMANDS[name], "--run-id", run + "-" + name], cwd=ROOT,
+                                    stdout=log, stderr=subprocess.STDOUT)
+        print(name, "退出码", result.returncode, flush=True)
+        return result.returncode
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = {name: pool.submit(launch, name) for name in ("pc", "designer", "api", "mobile", "libraries", "restart")}
+            for name, future in futures.items():
+                status["exits"][name] = future.result()
+        try:
+            status.update(collect(run, digest))
+        except (AssertionError, KeyError, OSError, ValueError) as problem:
+            status["incomplete"] = f"{type(problem).__name__} {problem}".strip()
+            raise
+        status["complete"] = True
+        status["passed"] = not any(status["exits"].values()) and all(c["passed"] for c in status["mobile"])
+    finally:
+        report = folder / "report.json"
+        report.write_text(json.dumps(status, ensure_ascii=False, indent=2) + "\n")
+        print("报告", report)
+    return 0 if status["passed"] else 1
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("检查证据时不能禁用断言")
+    sys.exit(main())

@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""在隔离示例库验证公开 HTTP 接口，按功能保存请求、响应与断言。"""
+import argparse
+import base64
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, Request, build_opener
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+W, QW = "/api/cmd/workflow/", "/api/query/workflow/"
+R, QR = "/api/cmd/record/", "/api/query/record/"
+PAGE = dict(current=1, pageSize=100)
+DEMO = "identity-demo"
+DENIED = "permission.access.denied"
+
+
+def expected_routes():
+    """扫描本仓库的 Spring 映射，补充集成文档声明的依赖接口。"""
+    routes = {"POST /user/login"}
+    for path in ROOT.glob("flow-engine-*/**/src/main/java/**/*.java"):
+        source = path.read_text()
+        if "@RestController" not in source:
+            continue
+        base = re.search(r'@RequestMapping\("([^"]+)"\)', source)
+        for method, suffix in re.findall(r'@(Get|Post|Put|Delete|Patch)Mapping\("([^"]+)"\)', source):
+            routes.add(f"{method.upper()} {base[1] if base else ''}{suffix}")
+    guide = (ROOT / "docs/Integration/rest-api.md").read_text()
+    for method, url in re.findall(r"\| (GET|POST) \| `(/api/(?:groovy-)?script[^`]*)`", guide):
+        routes.add(f"{method} {url}")
+    return routes
+
+
+def redact(value):
+    if isinstance(value, dict):
+        return {k: "[已隐藏]" if re.search("password|token|authorization", k, re.I)
+                else redact(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact(v) for v in value]
+    return value
+
+
+def save_json(path, value):
+    path.write_text(json.dumps(redact(value), ensure_ascii=False, indent=2) + "\n")
+
+
+class Api:
+    def __init__(self, url, out, routes):
+        self.url = url
+        self.out = out
+        self.routes = routes
+        self.tokens = {}
+        self.steps = []
+        self.http = build_opener(ProxyHandler({}))
+
+    def request(self, path, body=None, *, actor="admin", headers=None, error=None, **params):
+        method = "GET" if body is None else "POST"
+        route = f"{method} {path}"
+        if route not in self.routes:
+            route = next(r for r in self.routes if re.fullmatch(
+                re.sub(r"\{[^}]+\}", "[^/]+", r), route))
+        target = path + ("?" + urlencode(params) if params else "")
+        auth = {} if path == "/user/login" else {"Authorization": self.tokens[actor]}
+        req = Request(self.url + target, data=json.dumps(body).encode() if body is not None else None,
+                      headers={"Content-Type": "application/json", **auth, **(headers or {})})
+        with self.http.open(req, timeout=25) as response:
+            data = json.load(response)
+            status = response.status
+            disposition = response.headers.get("Content-Disposition")
+        file = f"{len(self.steps)+1:03}-{path.rsplit('/', 1)[-1]}.json"
+        save_json(self.out / file, dict(time=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                                        method=method, path=target, actor=actor, headers=headers,
+                                        request=body, status=status, disposition=disposition, response=data))
+        self.steps.append(dict(route=route, file=file, error=error))
+        assert status == 200, (route, status)
+        if path == W + "export":
+            assert disposition == f"attachment;filename=workflow_{params['id']}.json"
+            return data
+        assert data.get("success") is (error is None), (route, file, data.get("errCode"), data.get("errMessage"))
+        if error:
+            assert data["errCode"] == error, (file, data["errCode"])
+            return data["errMessage"]
+        return data.get("data")
+
+    def login(self, name, password):
+        result = self.request("/user/login", dict(username=name, password=password), actor=name)
+        assert result["token"]
+        self.tokens[name] = result["token"]
+
+    def records(self, kind, actor="user1", **params):
+        page = self.request(QR + kind, actor=actor, **PAGE, **params)
+        assert page["total"] == len(page["list"])
+        return {item["recordId"]: item for item in page["list"]}
+
+    def load(self, work_id):
+        return self.request(W + "load", id=work_id)
+
+    def detail(self, record, actor="user1", **params):
+        return self.request(R + "detail", actor=actor, id=record, **params)
+
+    def create(self, title, *, workflow=None, **params):
+        flow = workflow or self.seed
+        request = dict(workCode=flow["code"], actionId=pass_id(flow["nodes"][0]),
+                       formData=dict(subject=title, remark="verification"))
+        if workflow is None:
+            request["operatorSelectOperators"] = {
+                self.seed["nodes"][1]["id"]: [dict(operatorId=self.users["user1"], identity="")]}
+        record = self.request(R + "create", request, **params)
+        detail = self.detail(record, "admin", **params)
+        assert detail["nodeType"] == "START" and detail["recordState"] == 0
+        assert {"PASS", "SAVE"} <= {a["type"] for a in detail["actions"]}
+        assert detail["todos"][0]["data"]["subject"] == title
+        return detail
+
+    def approve(self, detail, actor="user1", **params):
+        self.request(R + "action", approval(detail), actor=actor, **params)
+
+    def prepare(self):
+        self.login("admin", "admin")
+        for actor in ["user1", "user2"]:
+            self.login(actor, "123456")
+        self.users = {u["account"]: u["id"] for u in self.request("/api/user/list", **PAGE)["list"]}
+        listing = self.request(QW + "list", **PAGE)["list"]
+        self.seed = self.load(next(w["id"] for w in listing if w["code"] == DEMO))
+        assert [n["type"] for n in self.seed["nodes"]] == ["START", "APPROVAL", "END"]
+        assert len(self.records("todo")) == 2 and len(self.records("todo", "user2")) == 1
+
+
+def pass_id(node):
+    return next(a["id"] for a in node["actions"] if a["type"] == "PASS")
+
+
+def approval(detail):
+    return dict(recordId=detail["recordId"], formData=detail["todos"][0]["data"],
+                advice=dict(actionId=pass_id(detail), advice="同意"))
+
+
+def accounts(api):
+    q = api.request
+    q("/user/login", dict(username="admin", password="invalid"), error="login.error")
+    permission = QW + "permission/forceSync"
+    assert q(permission) is True and q(permission, actor="user1") is False
+    user = dict(account="verify-user", password="verify-pass", name="测试员", flowManager=False)
+
+    def lookup():
+        return next((u for u in q("/api/user/list", **PAGE)["list"] if u["account"] == user["account"]), None)
+
+    assert lookup() is None
+    q("/api/user/save", user)
+    created = lookup()
+    assert created["name"] == user["name"] and not created["flowManager"]
+    api.login(user["account"], user["password"])
+    assert q(permission, actor=user["account"]) is False
+    q("/api/user/save", dict(user, id=created["id"], name="流程管理员", flowManager=True))
+    assert lookup()["name"] == "流程管理员" and lookup()["flowManager"]
+    api.login(user["account"], user["password"])
+    assert q(permission, actor=user["account"]) is True
+    q("/api/user/remove", dict(id=created["id"]))
+    assert lookup() is None
+
+
+def precheck(api):
+    ids = set(api.records("todo"))
+    start = api.create("预检")
+    for detail, actor in [(api.detail(min(ids)), "user1"), (start, "admin")]:
+        result = api.request(R + "precheck", {"records": [approval(detail)]}, actor=actor)
+        assert result["total"] == 1 and result["list"][0]["recordId"] == detail["recordId"]
+        item = result["list"][0]
+        assert item["manualNodeSelectRequired"] is False and item["confirmationUndetermined"] is False
+        assert item["options"] == [] and set(api.records("todo")) == ids
+        again = api.detail(detail["recordId"], actor)
+        assert again["recordState"] == again["flowState"] == 0
+    message = api.request(R + "precheck", {"records": []}, error="validation.field.required")
+    assert "records" in message
+    api.request(R + "delete", dict(id=start["recordId"]))
+    assert start["recordId"] not in api.records("list")
+
+
+def queries(api):
+    todos = api.records("todo")
+    done = api.records("done")
+    assert len(todos) == 2 and not done and not api.records("notify")
+    assert set(todos) <= set(api.records("list"))
+    default = api.records("todo", identityScope="LOCKED")
+    headers = {"X-Operator-Identity": "department1"}
+    assert set(api.records("todo", headers=headers)) == set(todos)
+    dept = api.records("todo", headers=headers, identityScope="LOCKED")
+    assert len(default) == len(dept) == 1 and set(default) | set(dept) == set(todos)
+    assert set(api.records("todo", lockIdentity="true", operatorIdentity="department1")) == set(dept)
+    rid = next(iter(default))
+    api.approve(api.detail(rid))
+    after = api.records("done")
+    assert set(after) == set(done) | {rid} and set(api.records("todo")) == set(todos) - {rid}
+    assert after[rid]["recordState"] == 1 and after[rid]["flowState"] == 2
+
+
+def start_and_approval(api):
+    original = set(api.records("todo"))
+    start = api.create("发起审批")
+    assert set(api.records("todo")) == original
+    api.approve(start, "admin")
+    rid, = set(api.records("todo")) - original
+    detail = api.detail(rid)
+    assert detail["processId"] == start["processId"] and detail["nodeType"] == "APPROVAL"
+    assert detail["todos"][0]["data"]["subject"] == "发起审批"
+    assert {"PASS", "REJECT", "SAVE", "ADD_AUDIT", "TRANSFER", "RETURN", "DELEGATE"} == {
+        a["type"] for a in detail["actions"]}
+    path = api.request(R + "processNodes", dict(id=str(rid), formData=approval(detail)["formData"]), actor="user1")
+    assert [n["nodeType"] for n in path["list"]] == ["START", "APPROVAL", "END"]
+    assert path["list"][1]["approveState"] == "PROCESSING"
+    api.approve(detail)
+    finished = api.records("done")[rid]
+    assert finished["recordState"] == 1 and finished["flowState"] == 2
+    assert set(api.records("todo")) == original
+    return rid
+
+
+def sandbox(api):
+    q = api.request
+    q(W + "mock", {}, actor="user1", error=DENIED)
+    before = set(api.records("todo"))
+    key = q(W + "mock", {})
+    assert key and not api.records("todo", mockKey=key)
+    start = api.create("模拟", mockKey=key)
+    api.approve(start, "admin", mockKey=key)
+    rid, = api.records("todo", mockKey=key)
+    detail = api.detail(rid, mockKey=key)
+    assert detail["nodeType"] == "APPROVAL" and detail["todos"][0]["data"]["subject"] == "模拟"
+    api.approve(detail, mockKey=key)
+    assert api.records("done", mockKey=key)[rid]["flowState"] == 2
+    assert set(api.records("todo")) == before
+    q(W + "cleanMock", dict(id=key))
+    q(QR + "todo", mockKey=key, **PAGE, error="mock.instance.notFound")
+    assert set(api.records("todo")) == before
+
+
+def lifecycle(api):
+    q = api.request
+    start = api.create("催办与撤回")
+    sid = start["recordId"]
+    before = set(api.records("todo"))
+    api.approve(start, "admin")
+    waiting, = set(api.records("todo")) - before
+    handled = api.detail(sid, "admin")
+    assert handled["urge"] and handled["revoke"]
+    q(R + "urge", dict(id=sid))
+    q(R + "urge", dict(id=sid), error="record.urge.limit")
+    assert waiting in api.records("todo")
+    q(R + "revoke", dict(id=sid))
+    assert set(api.records("todo")) == before and sid in api.records("todo", "admin")
+    q(R + "delete", dict(id=sid))
+    assert sid not in api.records("todo", "admin") and sid not in api.records("list")
+    source = start_and_approval(api)
+    original = api.detail(source, "admin")
+    assert original["reissue"] is True
+    q(R + "reissue", dict(sourceRecordId=source), actor="user1", error=DENIED)
+    rid = q(R + "reissue", dict(sourceRecordId=source))
+    copy = api.detail(rid, "admin")
+    assert copy["nodeType"] == "START" and rid in api.records("todo", "admin")
+    assert copy["processId"] != original["processId"] and copy["todos"][0]["data"]["subject"] == "发起审批"
+    assert api.records("done")[source]["flowState"] == 2
+
+
+def sync(api):
+    q = api.request
+
+    def running():
+        instances = q(QR + "running", workCode=DEMO, **PAGE)["list"]
+        return {row["processId"]: row["workflowRuntimeId"] for row in instances}
+
+    before = running()
+    assert len(before) >= 2
+    selected = next(iter(before))
+    payload = dict(workCode=DEMO, processIds=[selected])
+    q(W + "save", dict(api.seed, title="同步测试"))
+    q(R + "forceSync", payload, actor="user1", error=DENIED)
+    assert running() == before
+    result = q(R + "forceSync", payload)
+    assert result["syncedProcessIds"] == [selected]
+    assert result["workflowRuntimeId"] != before[selected]
+    before[selected] = result["workflowRuntimeId"]
+    assert running() == before
+    assert q(R + "forceSync", payload)["skippedProcessIds"] == [selected]
+    q(W + "save", api.seed)
+    assert api.load(api.seed["id"])["title"] == api.seed["title"]
+
+
+def design(api, code):
+    draft = api.request(W + "create", {})
+    assert [n["type"] for n in draft["nodes"]] == ["START", "END"]
+    draft.update(code=code, title=code, form=api.seed["form"])
+    return draft
+
+
+def node(api, kind):
+    result = api.request(W + "create-node", dict(type=kind))
+    assert result["id"] and result["type"] == kind
+    if kind in {"CONDITION", "INCLUSIVE", "MANUAL", "PARALLEL"}:
+        expected = [kind + "_BRANCH"] * 2
+        if kind in {"CONDITION", "INCLUSIVE"}:
+            expected.append(kind + "_ELSE_BRANCH")
+        assert [block["type"] for block in result["blocks"]] == expected
+    return result
+
+
+def designer(api):
+    q = api.request
+    source = ROOT / "flow-engine-framework/src/main/java/com/codingapi/flow/node/NodeType.java"
+    kinds = re.findall(r"^\s+([A-Z_]+),?\s*$", source.read_text(), re.M)
+    nodes = {kind: node(api, kind) for kind in kinds}
+    assert len({item["id"] for item in nodes.values()}) == len(kinds)
+    custom = q(W + "create-custom-action", {})
+    assert custom["type"] == "CUSTOM" and custom["id"]
+    draft = design(api, "verify-version")
+    draft["nodes"].insert(1, nodes["APPROVAL"])
+    draft["nodes"][1]["actions"].append(custom)
+    wid = q(W + "save", draft)["id"]
+    saved = api.load(wid)
+    assert custom["id"] in {a["id"] for a in saved["nodes"][1]["actions"]}
+    assert q(W + "meta", id=draft["code"])["workId"] == wid
+    assert draft["code"] in {item["value"] for item in q(QW + "options")["list"]}
+    for enabled in (False, True):
+        q(W + "changeState", dict(id=wid))
+        rows = q(QW + "list", **PAGE)["list"]
+        assert next(w for w in rows if w["id"] == wid)["enable"] is enabled
+
+    def versions():
+        return {v["id"]: v for v in q(QW + "versions", id=wid)["list"]}
+
+    old, = versions()
+    q(W + "save", dict(saved, title="新版", versionName="备选版"))
+    new, = set(versions()) - {old}
+    assert versions()[new]["current"] and api.load(wid)["title"] == "新版"
+    q(W + "updateVersionName", dict(id=new, versionName="正式版"))
+    assert versions()[new]["versionName"] == "正式版"
+    q(W + "deleteVersion", dict(id=new), error="execution.workflowVersion.removeError")
+    q(W + "changeVersion", dict(id=old))
+    assert versions()[old]["current"] and api.load(wid)["title"] == saved["title"]
+    q(W + "deleteVersion", dict(id=new))
+    assert set(versions()) == {old}
+    q(W + "remove", dict(id=wid))
+    assert q(W + "exists", code=draft["code"]) is False
+    q(W + "load", id=wid, error="notFound.workflow.definition")
+
+
+def workflows(api):
+    q = api.request
+    seed = api.seed
+    assert q(W + "exists", code=DEMO) is True and q(W + "exists", code="verify-missing") is False
+    q(W + "save", dict(seed, title="标题回读"))
+    assert api.load(seed["id"])["title"] == "标题回读"
+    q(W + "save", seed)
+    assert api.load(seed["id"])["title"] == seed["title"]
+
+    def export(flow):
+        package = q(W + "export", id=flow["id"])
+        assert package["format"] == "flow-engine-workflow" and package["schemaVersion"] == 1
+        assert package["workflow"]["code"] == flow["code"] and package["versions"] and package["groovyScripts"]
+        return base64.b64encode(json.dumps(package).encode()).decode()
+
+    encoded = export(seed)
+    clone = api.load(q(W + "import", dict(file=encoded, mode="INCREMENTAL")))
+    assert clone["id"] != seed["id"] and clone["code"] != DEMO and clone["title"] == seed["title"]
+    package = export(clone)
+    q(W + "save", dict(clone, title="覆盖前"))
+    assert api.load(clone["id"])["title"] == "覆盖前"
+    restored = api.load(q(W + "import", dict(file=package, mode="REPLACE")))
+    assert restored["title"] == seed["title"] and restored["code"] == clone["code"]
+    q(W + "remove", dict(id=restored["id"]))
+    assert q(W + "exists", code=clone["code"]) is False
+    fresh = api.load(q(W + "import", dict(file=package, mode="INCREMENTAL")))
+    assert fresh["id"] != clone["id"] and fresh["code"] == clone["code"]
+    q(W + "remove", dict(id=fresh["id"]))
+
+
+def subprocess_reset(api):
+    q = api.request
+    child = q(W + "save", design(api, "verify-child"))
+    sub = node(api, "SUB_PROCESS")
+    strategy = next(s for s in sub["strategies"] if s["strategyType"] == "SubProcessStrategy")
+    strategy.update(resettable=True, submit=False)
+    strategy["script"]["content"] = (
+        "def run(request){ return request.toCreateRequest('verify-child', "
+        f"{api.users['user2']}, '{pass_id(child['nodes'][0])}', [subject:'child',remark:'verification']) }}"
+    )
+    audit = node(api, "APPROVAL")
+    assigned = next(s for s in audit["strategies"] if s["strategyType"] == "OperatorLoadStrategy")
+    assigned["script"]["content"] = "def run(request){ return [%dL] }" % api.users["user1"]
+    parent = design(api, "verify-parent")
+    parent["nodes"][1:1] = [sub, audit]
+    parent = q(W + "save", parent)
+
+    def active(actor, code):
+        return [row for row in api.records("todo", actor).values() if row["workCode"] == code]
+
+    start = api.create("父子流程", workflow=parent)
+    api.approve(start, "admin")
+    first, = active("user2", child["code"])
+    assert not active("user1", parent["code"])
+    api.approve(api.detail(first["recordId"], "user2"), "user2")
+    downstream, = active("user1", parent["code"])
+    rid = downstream["recordId"]
+    assert api.detail(rid)["resetSubProcess"] is True
+    q(R + "subProcess/reset", dict(recordId=rid, resetInstanceProcessIds=[]),
+      actor="user1", error="validation.field.required")
+    q(R + "subProcess/reset", dict(recordId=rid, resetInstanceProcessIds=[first["processId"]],
+                                   advice="重走子流程"), actor="user1")
+    second, = active("user2", child["code"])
+    assert second["processId"] != first["processId"] and not active("user1", parent["code"])
+    api.approve(api.detail(second["recordId"], "user2"), "user2")
+    resumed, = active("user1", parent["code"])
+    assert resumed["recordId"] != rid and resumed["processId"] == start["processId"]
+    api.approve(api.detail(resumed["recordId"]))
+    assert api.records("done")[resumed["recordId"]]["flowState"] == 2
+
+
+def notify(api):
+    draft = design(api, "verify-notify")
+    draft["nodes"].insert(1, node(api, "NOTIFY"))
+    flow = api.request(W + "save", draft)
+    original = set(api.records("notify", "admin"))
+    start = api.create("抄送", workflow=flow)
+    api.approve(start, "admin")
+    after = api.records("notify", "admin")
+    rid, = set(after) - original
+    assert after[rid]["nodeType"] == "NOTIFY" and after[rid]["notify"]
+    assert after[rid]["processId"] == start["processId"] and rid not in api.records("todo", "admin")
+
+
+def scripts(api):
+    q = api.request
+    path = "/api/script"
+    legacy = "/api/groovy-script/"
+    kind = "flow.action-display"
+    content = "def run(request){return request.value == 7}"
+    second = "def run(request){return false}"
+    meta = path + "/metadata"
+    assert kind in {entry["type"] for entry in q(meta)["list"]}
+    assert q(meta + "/" + kind)["type"] == kind
+    schema = q(meta + "/" + kind + "/schema")
+    assert schema["mainMethod"] == "run" and schema["requests"]
+    q(path + "/compile", dict(content=content))
+    q(path + "/compile", dict(content="def run(request){"), error="script.compile.error")
+    for value in (7, 8):
+        result = q(path + "/execute", dict(type=kind, content=content, args=[dict(value=value)], binds={}))
+        assert result is (value == 7)
+    script = dict(type=kind, content=content)
+    key = q(path + "/draft", script)["key"]
+    assert q(path + "/" + key)["content"] == content
+    for expected in (True, False):
+        assert q(path + "/" + key + "/publish", {})["promoted"] is expected
+    other = q(path, script)["key"]
+    assert other != key
+    q(path, dict(script, key=other, content=second))
+    assert q(legacy + "getScript", key=other) == second
+    assert q(legacy + "getMetadata", key=other)["mainMethod"] == schema["mainMethod"]
+    q(legacy + "compile", dict(script=content))
+    q(legacy + "save", dict(key=other, script=content))
+    assert q(path + "/" + other)["content"] == content
+    q(legacy + "getScript", key="verify-missing", error="script.null")
+    view = "/api/cmd/node-view/"
+    assert q(view + "getScript", key="verify-node") == ""
+    for js in ("() => '第一版'", "() => '第二版'"):
+        q(view + "save", dict(code="verify-node", script=js))
+        assert q(view + "getScript", key="verify-node") == js
+
+
+FEATURES = {
+    "accounts": accounts,
+    "action-precheck": precheck,
+    "mock-sandbox": sandbox,
+    "todo-done-query": queries,
+    "start-and-approval": start_and_approval,
+    "record-lifecycle": lifecycle,
+    "force-sync": sync,
+    "workflow-design": designer,
+    "workflows": workflows,
+    "notify": notify,
+    "sub-process-reset": subprocess_reset,
+    "scripts": scripts,
+}
+
+
+def run(options):
+    out = ROOT / "artifacts/verify-flow-engine-api" / options.run_id
+    if out.exists():
+        raise SystemExit(f"运行编号已存在，请指定新的 --run-id。已有证据保留在 {out}")
+    out.mkdir(parents=True)
+    routes = expected_routes()
+    selected = list(FEATURES) if options.feature == "all" else [options.feature]
+    report = dict(runId=options.run_id, selected=selected, expected=sorted(routes), passed=[], steps=[], ok=False)
+    state = Path(tempfile.mkdtemp(prefix="flow-api-"))
+    env = dict(os.environ, FLOW_VERIFY_STATE_ROOT=str(state), FLOW_VERIFY_EVIDENCE_DIR=str(out),
+               FLOW_VERIFY_RUN_ID=options.run_id, FLOW_VERIFY_PORT=str(options.port or ""),
+               FLOW_VERIFY_KEEP_RUN_DIR="0")
+
+    def control(action):
+        result = subprocess.run([str(HERE / "flow-verify.sh"), action], env=env, cwd=ROOT,
+                                stdout=subprocess.PIPE, text=True)
+        (out / f"{action}.txt").write_text(result.stdout)
+        result.check_returncode()
+        return result.stdout
+
+    try:
+        launched = dict(line.split("=", 1) for line in control("launch").splitlines() if "=" in line)
+        report.update(url=launched["BASE_URL"], pid=int(launched["PID"]))
+        health = control("doctor")
+        print(health, flush=True)
+        report["git"] = re.search(r"git=(\S+)", health)[1]
+        report["jarSha256"] = re.search(r"launch state \(([a-f0-9]{64})\)", health)[1]
+        api = Api(launched["BASE_URL"], out, routes)
+        report["steps"] = api.steps
+        api.prepare()
+        for step in api.steps:
+            step["feature"] = "baseline"
+        for name in selected:
+            offset = len(api.steps)
+            print(f"执行 {name}", flush=True)
+            try:
+                FEATURES[name](api)
+                assert len(api.steps) > offset
+                report["passed"].append(name)
+            finally:
+                for step in api.steps[offset:]:
+                    step["feature"] = name
+        successful = {s["route"] for s in api.steps if not s["error"]}
+        report.update(covered=sorted(successful), missing=sorted(routes - successful))
+        if options.feature == "all":
+            assert not report["missing"], report["missing"]
+    finally:
+        try:
+            if (state / "current").exists():
+                control("cleanup")
+            state.rmdir()
+            report["cleanup"] = True
+            if report["steps"]:
+                assert all((out / s["file"]).is_file() for s in report["steps"])
+                report["evidenceAfterCleanup"] = True
+        finally:
+            save_json(out / "summary.json", report)
+    report["ok"] = True
+    save_json(out / "summary.json", report)
+    print(f"已通过 {len(selected)} 项，成功调用 {len(successful)}/{len(routes)} 个入口，证据见 {out}")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("禁止以 -O 或 PYTHONOPTIMIZE 关闭断言")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--feature", choices=["all", *FEATURES], required=True)
+    parser.add_argument("--port", type=int)
+    options = parser.parse_args()
+    if not re.fullmatch("[A-Za-z0-9][A-Za-z0-9_-]{0,79}", options.run_id):
+        parser.error("run-id 须以字母或数字开头，只允许字母、数字、下划线与连字符，最多 80 位")
+    if options.port is not None and not 1024 <= options.port <= 65535:
+        parser.error("端口须在 1024 至 65535 之间")
+    run(options)

@@ -1,0 +1,231 @@
+{
+  "run": "dev-acceptance",
+  "jar": "a76ca5d77ed93ce75b788d2f562091d5e17d1c704c1dda4ff999a0a3515c0967",
+  "exits": {
+    "pc": 0,
+    "designer": 0,
+    "api": 0,
+    "mobile": 1,
+    "libraries": 0,
+    "restart": 0
+  },
+  "complete": true,
+  "passed": false,
+  "repository": "8f49cfb6937b972977503a5aa8b17463ff51f3ec",
+  "frontend": "b65b7d4bde582de565a0100f02db740df8463882",
+  "pages": 39,
+  "pagesPassed": 37,
+  "failedMobilePages": [
+    "management",
+    "routing"
+  ],
+  "restart": true,
+  "restartRequests": 25,
+  "pcPages": 13,
+  "pcJourneys": [
+    "action-admin",
+    "action-any",
+    "action-audit",
+    "action-countersign",
+    "action-custom",
+    "action-delegate",
+    "action-manual",
+    "action-merge",
+    "action-partial",
+    "action-random",
+    "action-return",
+    "action-transfer",
+    "approval-actions",
+    "identity-switch",
+    "initiate-and-approve",
+    "login-and-home",
+    "todo-center",
+    "user-management",
+    "workflow-mock"
+  ],
+  "pcChecks": {
+    "approval-actions": [
+      "action-admin",
+      "action-any",
+      "action-audit",
+      "action-countersign",
+      "action-custom",
+      "action-delegate",
+      "action-manual",
+      "action-merge",
+      "action-partial",
+      "action-random",
+      "action-return",
+      "action-transfer",
+      "approval-actions"
+    ],
+    "identity-switch": [
+      "identity-switch"
+    ],
+    "initiate-and-approve": [
+      "initiate-and-approve"
+    ],
+    "login-and-home": [
+      "login-and-home"
+    ],
+    "todo-center": [
+      "todo-center"
+    ],
+    "user-management": [
+      "user-management"
+    ],
+    "workflow-mock": [
+      "workflow-mock"
+    ]
+  },
+  "designerPages": [
+    "complex-approval-strategies",
+    "complex-routing-flows",
+    "workflow-design",
+    "workflow-design-canvas",
+    "workflow-design-form",
+    "workflow-versions-io"
+  ],
+  "libraryCounts": {
+    "approval": 235,
+    "components": 344,
+    "integration": 55,
+    "operator": 197,
+    "scripting": 75,
+    "workflow": 128
+  },
+  "designerChecks": 113,
+  "mobile": [
+    {
+      "feature": "access",
+      "name": "login",
+      "passed": true
+    },
+    {
+      "feature": "access",
+      "name": "identity",
+      "passed": true
+    },
+    {
+      "feature": "inbox",
+      "name": "lists",
+      "passed": true
+    },
+    {
+      "feature": "inbox",
+      "name": "notify",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "save",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "pass",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "reject",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "transfer",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "delegate",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "back",
+      "passed": false,
+      "error": "/api/cmd/record/action HTTP 400"
+    },
+    {
+      "feature": "routing",
+      "name": "add",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "reduce",
+      "passed": true
+    },
+    {
+      "feature": "configuration",
+      "name": "fields",
+      "passed": true
+    },
+    {
+      "feature": "configuration",
+      "name": "custom",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "signed",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "manual",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "merged",
+      "passed": true
+    },
+    {
+      "feature": "history",
+      "name": "any",
+      "passed": true
+    },
+    {
+      "feature": "history",
+      "name": "family",
+      "passed": true
+    },
+    {
+      "feature": "management",
+      "name": "urge",
+      "passed": false,
+      "error": "催办确认后 5 秒内未发出 /api/cmd/record/urge"
+    },
+    {
+      "feature": "management",
+      "name": "revoke",
+      "passed": false,
+      "error": "撤回确认后 5 秒内未发出 /api/cmd/record/revoke"
+    },
+    {
+      "feature": "management",
+      "name": "reissue",
+      "passed": false,
+      "error": "管理员已办及全部流程详情均允许 reissue，页面未提供重新发起"
+    }
+  ],
+  "apiPages": [
+    "accounts",
+    "action-precheck",
+    "mock-sandbox",
+    "todo-done-query",
+    "start-and-approval",
+    "record-lifecycle",
+    "force-sync",
+    "workflow-design",
+    "workflows",
+    "notify",
+    "sub-process-reset",
+    "scripts"
+  ],
+  "routes": 55,
+  "requests": 237,
+  "libraryTests": 1034
+}

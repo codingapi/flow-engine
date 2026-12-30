@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""按功能页查看本机证据，保留相对链接，不依赖网络服务。"""
+import argparse
+from html import escape
+import json
+import os
+from pathlib import Path
+import re
+from urllib.parse import quote
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+BASE = ROOT / "artifacts"
+SKILLS = ROOT / ".claude/skills"
+DESKTOP = "verify-flow-engine"
+PHONE = "verify-flow-mobile"
+API = "verify-flow-engine-api"
+HEAD = """<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flow Engine 本地核验</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;background:#f6f8fc;color:#142744;
+padding:28px 4vw;font:16px/1.65 system-ui,sans-serif}h1{margin:10px 0}h2{margin-top:38px}p{margin:6px 0}
+a{color:#135bb1;text-decoration:none;overflow-wrap:anywhere}a:hover{text-decoration:underline}
+details{background:white;border:1px solid #dce3ec;border-radius:10px;margin:10px 0;padding:14px 18px}
+summary{cursor:pointer;font-weight:600}small{color:#61748c}nav{margin:18px 0}nav a{margin-right:21px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(238px,100%),1fr));gap:14px;margin-top:18px}
+figure{margin:0;padding:10px;background:#f6f8fc;overflow-wrap:anywhere;font-size:14px}
+img{width:100%;height:185px;object-fit:contain;background:white}strong{color:#ab321c}li{overflow-wrap:anywhere}
+</style><body><small>FLOW ENGINE / 本地验收</small>"""
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+def title(skill, page):
+    folder = HERE.parent if skill == "libraries" else SKILLS / skill
+    return escape((folder / "features" / (page + ".md")).read_text().splitlines()[0].removeprefix("# "))
+
+
+def render(run):
+    out = BASE / "verify-map" / run
+    status = load(out / "report.json")
+    if status["run"] != run or not status["complete"]:
+        raise SystemExit("该轮证据不完整，请查看报告和日志")
+    pc = BASE / DESKTOP / (run + "-pc")
+    design = BASE / DESKTOP / (run + "-designer")
+    mobile = BASE / PHONE / (run + "-mobile")
+    api = BASE / API / (run + "-api")
+    restart = BASE / API / (run + "-restart")
+    lib = BASE / "verify-libraries" / (run + "-libraries")
+    html = [HEAD]
+    add = html.append
+
+    def href(path):
+        if not path.is_file() or BASE not in path.resolve().parents:
+            raise ValueError(f"证据缺失或路径异常 {path}")
+        return quote(os.path.relpath(path, out))
+
+    def link(path, label):
+        return f'<a href="{href(path)}">{escape(label)}</a>'
+
+    def gallery(folder, name, reason=None):
+        shots = sorted((f for f in folder.glob("*.png") if f.with_suffix(".txt").exists()),
+                       key=lambda f: f.stat().st_mtime_ns)
+        marker = "<strong>未通过</strong>" if reason else "通过"
+        add(f'<details{" open" if reason else ""}><summary>{name} · {marker} · {len(shots)} 组</summary>')
+        if reason:
+            add(f'<p><strong>{escape(reason)}</strong></p>')
+        for file, label in [("steps.jsonl","操作记录"),("result.json","场景结果"),("http.ndjson","接口路径")]:
+            if (folder / file).exists():
+                add(link(folder / file, label))
+        add('<div class="grid">')
+        for shot in shots:
+            url = href(shot)
+            add(f'<figure><a href="{url}"><img loading="lazy" alt="{escape(shot.stem)}" src="{url}"></a>'
+                f'<figcaption>{link(shot.with_suffix(".txt"), shot.stem+" · 快照")}</figcaption></figure>')
+        add('</div></details>')
+
+    add(f'<h1>功能地图核验 · {run}</h1>')
+    add(f'<p>共 {status["pages"]} 页，通过 {status["pagesPassed"]} 页。'
+        f'基线 {escape(status["repository"][:8])} · 前端 {escape(status["frontend"][:8])} · '
+        f'{link(out/"report.json","总报告")}</p>')
+    add('<nav><a href="#mobile">移动网页</a><a href="#pc">PC</a><a href="#design">设计器</a>'
+        '<a href="#api">HTTP</a><a href="#lib">开发库与重启</a></nav>')
+    add('<p>优先展示失败现场。点击图片看原图，点击图下的文字看同一步快照。只在本地查看原始记录。</p>')
+    add('<h2 id="mobile">移动网页</h2>')
+    for case in sorted(status["mobile"], key=lambda x: x["passed"]):
+        feature, name = case["feature"], case["name"]
+        gallery(mobile / feature / name, title(PHONE, feature)+" · "+escape(name),
+                None if case["passed"] else case.get("error", "核验失败"))
+    add('<h2 id="pc">PC 操作</h2>')
+    for feature, scenarios in status["pcChecks"].items():
+        for scenario in scenarios:
+            gallery(pc / scenario, title(DESKTOP, feature)+" · "+escape(scenario))
+    add('<h2 id="design">流程设计器</h2>')
+    add(link(design / "summary.json", "设计器操作顺序"))
+    for feature in status["designerPages"]:
+        gallery(design / feature, title(DESKTOP, feature))
+    add('<h2 id="api">HTTP 接口</h2>')
+    steps = load(api / "summary.json")["steps"]
+    for feature in ["baseline", *status["apiPages"]]:
+        group = [step for step in steps if step["feature"] == feature]
+        name = "登录与基线数据" if feature == "baseline" else title(API, feature)
+        add(f'<details><summary>{name} · {len(group)} 次请求</summary><ul>')
+        for step in group:
+            outcome = "预期拒绝 "+step["error"] if step["error"] else "成功"
+            add(f'<li>{link(api / step["file"], step["file"]+" · "+step["route"])} · {escape(outcome)}</li>')
+        add('</ul></details>')
+    add('<h2 id="lib">开发库与延迟恢复</h2>')
+    add(link(restart / "summary.json","服务重启结果"))
+    add(link(restart / "before-h2.txt","到期前任务"))
+    add(link(restart / "after-h2.txt","办结后任务"))
+    add(link(lib / "suites.json","完整测试结果"))
+    suites = load(lib / "suites.json")["suites"]
+    for group, total in status["libraryCounts"].items():
+        add(f'<details><summary>{title("libraries",group)} · {total} 项</summary>')
+        for suite in suites:
+            if suite["feature"] != group:
+                continue
+            add(f'<p>{escape(suite["source"])}</p><ul>')
+            for test in suite["tests"]:
+                add(f'<li>{escape(test["case"])} · {escape(test["status"])}</li>')
+            add("</ul>")
+        add("</details>")
+    add("</body></html>")
+    path = out / "index.html"
+    path.write_text("\n".join(html)+"\n")
+    print(path)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    args = parser.parse_args()
+    if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]{0,55}", args.run_id):
+        parser.error("运行编号无效")
+    render(args.run_id)
