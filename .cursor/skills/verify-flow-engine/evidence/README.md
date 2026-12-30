@@ -2,53 +2,44 @@
 
 > 模块为示例应用和开发库 · 范围为[全项目功能地图](../features/README.md) · 复跑前按[技能说明](../SKILL.md)构建。
 
-2026 年 12 月 30 日在本机完成 39 页核验，37 页自动检查全部通过，2 页存在失败。移动端 4 个场景失败，完整执行标记为 `complete=true`，通过标记为 `passed=false`，全量命令退出码为 1。[原始汇总](./report.json)保留每组退出码和运行基线。
+2026 年 12 月 30 日在本机重新执行 39 页功能地图，全部通过。全量命令退出码为 0，[原始汇总](./report.json)为 `complete=true`、`passed=true`。对照[修复前的验收记录](https://github.com/codingapi/flow-engine/blob/206952cd326c2af57b039e9f87443a72f2644704/.cursor/skills/verify-flow-engine/evidence/README.md)，原来的 4 项移动操作失败和 2 项显示问题均已复验。
 
 | 范围 | 核验情况 |
 |---|---|
-| PC 13 页 | 19 个独立场景及 6 页设计器操作。分别核对 164 和 113 组浏览器截图与可访问性快照。 |
-| 移动 8 页 | 触屏模式执行 22 个场景，通过 18 个，失败 4 个，保留 116 组截图与快照。 |
+| PC 13 页 | 19 个独立场景及 6 页设计器操作。分别核对 164 和 114 组浏览器截图与可访问性快照。 |
+| 移动 8 页 | 本机 Chrome 触屏模式执行 22 个场景，全部通过，保留 121 组截图与快照。 |
 | HTTP 12 页 | 55 个入口各有成功响应。接口组共 237 次请求，含 12 次有意触发的拒绝，逐次校验业务错误码。 |
-| 开发库 6 页 | Java 144 个测试文件共 690 项，前端 62 个测试文件共 344 项，全部通过，无跳过。 |
+| 开发库 6 页 | Java 144 个测试文件共 690 项，前端 67 个测试文件共 358 项。合计 1,048 项全部通过，无跳过。 |
 
-另用 `dev-acceptance-restart` 通过[延迟恢复核验](../features/workflow.md)。停机前一条任务持久化在 H2，停机期间到期，重启后同一实例收到一条审批待办，审批完成后任务表归零。这一组独立发出 25 次请求，未重复计入接口组。仅验证了正常停机与单实例重启。
+独立执行[延迟恢复核验](../features/workflow.md)，停机期间到期的任务重启后只生成一条审批待办。办结后 H2 任务表归零。该组单独发出 25 次请求，未重复计入接口组。
 
-## 复现失败
+## 六项修复的复验依据
 
-| 功能与证据子目录 | 操作 | 观察结果与检查位置 |
+| 功能 | 浏览器操作与复核 | 本轮证据 |
 |---|---|---|
-| 退回 `routing/back` | 张三打开待办，选择更多操作、退回、开始节点，填写意见并确定。 | `POST /api/cmd/record/action` 返回 HTTP 400。浏览器发送的 `advice.backNodeId` 是数组，服务端日志记录数组无法转成字符串。[字段声明](../../../../flow-engine-framework/src/main/java/com/codingapi/flow/pojo/body/FlowAdviceBody.java#L61) |
-| 催办 `management/urge` | 发起人进入运行中实例的已办详情，先取消催办，再次操作并确认。 | 确认后 5 秒内未观察到 `/api/cmd/record/urge` 请求。[确认组件](https://github.com/codingapi/flow-frontend/blob/b65b7d4bde582de565a0100f02db740df8463882/packages/flow-mobile/flow-mobile-ui/src/components/popconfirm/index.tsx)定义了 `onConfirm`，操作面板仅绑定关闭事件。 |
-| 撤回 `management/revoke` | 发起人打开另一条已提交的开始记录，先取消撤回，再次操作并确认。 | 同一确认组件，确认后 5 秒内未观察到 `/api/cmd/record/revoke` 请求。 |
-| 重新发起 `management/reissue` | 张三通过后，管理员分别从已办、全部流程打开已完成实例。 | 两次详情均返回 `reissue=true`，两处都没有操作入口。[底栏判断](https://github.com/codingapi/flow-frontend/blob/b65b7d4bde582de565a0100f02db740df8463882/packages/flow-mobile/flow-mobile-approval/src/components/flow-approval/layout/presenter.ts#L32)对只读详情只检查撤回和催办。 |
+| [退回](../../../../.claude/skills/verify-flow-mobile/features/routing.md) | 张三选择开始节点并填写意见。请求中的 `backNodeId` 为字符串，审批成功。原记录转为已办，管理员收到同一实例的开始节点待办。 | `routing/back` |
+| [催办](../../../../.claude/skills/verify-flow-mobile/features/management.md) | 发起人先取消再确认。取消不发请求，确认只发送一次催办命令并成功，原待办继续保留。 | `management/urge` |
+| [撤回](../../../../.claude/skills/verify-flow-mobile/features/management.md) | 先取消再确认。只发出一次撤回命令，下游待办消失，开始节点重新回到发起人。 | `management/revoke` |
+| [重新发起](../../../../.claude/skills/verify-flow-mobile/features/management.md) | 管理员从已办和全部流程进入已完成的记录，两处均显示按钮。确认后检查新实例、新待办和复制的表单，旧实例仍为已完成。 | `management/reissue` |
+| [合并列表日期](../../../../.claude/skills/verify-flow-mobile/features/decisions.md) | 将每条的接口时间转换为本地年月日和时分秒，逐条和批量两种列表均一致。固定日期用例另用 3 月 27 日区分月与日。 | `decisions/merged` |
+| [设计器超时](../../../../.claude/skills/verify-flow-engine/features/complex-approval-strategies.md) | 默认 1440 分钟，输入 30 分钟，保存响应为 1800000 毫秒，重开仍显示 30。另核对导出文件的两个版本均保留自动提醒。两条分支的待办截止时间均比创建时间晚 1,800,000 毫秒。 | `summary.json` 中的 `timeout` 及策略截图 |
 
-从仓库根目录独立复核这两个分组。对照 `artifacts/verify-flow-mobile/<运行编号>/<证据子目录>/` 下的 `steps.jsonl`、`error.txt` 和操作前后截图。服务端接口通过不能抵消客户端失败。
+移动端各子目录位于 `artifacts/verify-flow-mobile/six-fixes-mobile/`，可打开 `steps.jsonl`、截图及同名快照。设计器证据位于 `artifacts/verify-flow-engine/six-fixes-designer/`。共保留 399 组截图与快照。原始表单、会话数据和本机路径仅在本地留存。
 
-```bash
-.claude/skills/verify-flow-mobile/scripts/mobile.mjs --run-id repeat-routing --feature routing --port 19443
-.claude/skills/verify-flow-mobile/scripts/mobile.mjs --run-id repeat-management --feature management --port 19447
-```
+## 基线与范围
 
-## 其他观察与范围
-
-- 移动合并列表中的日期采用 `YYYY-DD-MM`，与其他列表的年月日次序不一致。见[单条](https://github.com/codingapi/flow-frontend/blob/b65b7d4bde582de565a0100f02db740df8463882/packages/flow-mobile/flow-mobile-form/src/components/list/components/single-list.tsx#L93)及[多条](https://github.com/codingapi/flow-frontend/blob/b65b7d4bde582de565a0100f02db740df8463882/packages/flow-mobile/flow-mobile-form/src/components/list/components/multiple-list.tsx#L94)。
-- [PC 设计器](https://github.com/codingapi/flow-frontend/blob/b65b7d4bde582de565a0100f02db740df8463882/packages/flow-design/src/components/design-editor/node-components/strategy/timeout.tsx#L57)将超时时间标为分钟，[框架](../../../../flow-engine-framework/src/main/java/com/codingapi/flow/manager/NodeStrategyManager.java#L34)直接将该值加到毫秒时间戳。种子配置为 `86400000`，本轮 `029-todo.json` 中首条待办的截止与创建时间相差 86,400,000 毫秒。未等待整天核实到期提醒。上述两项另列，未计入移动动作失败数。
-- 基线为父仓库 `8f49cfb6` 和前端 `b65b7d4b`。运行环境为 macOS、Java 17、Node.js 24、本机 Chrome 159、独立 H2。移动网页使用 390 × 844 触屏视口。未做实体手机、生产数据库和外部消息送达测试。子流程重置在 PC 检查操作权限，由 HTTP 实际执行并复查下游。
-- 功能页为统计单位。39 页共列出 220 个子功能条目，其中 PC 123 个、移动 22 个、接口 54 个、开发库 21 个。多个条目可由一次连续操作核验。自动命令核对业务结果，手工分步指令供定位，未逐行重复执行。组件测试、HTTP 请求与浏览器场景分别统计。已保留 393 组本地截图与快照，含失败现场。未将含本机路径、会话或表单内容的原始记录上传。
+- 父仓库基线 `206952cd`，前端基线 `b65b7d4b` 与当时前端 `dev` 的 `3d190fbe` 文件树相同。为先验收再提交，基于父仓库指定的前端版本暂存修复并构建。[前端修复提交](https://github.com/codingapi/flow-frontend/commit/63cb0bbd00a7903278da13bd2723a142967159af)与验收时的文件树一致，均为 `24608deee57587274cc9d67762bf34a28bdd1f6d`，可用 `git -C flow-frontend rev-parse HEAD^{tree}` 比对。原始报告的 `frontend` 是验证开始时的基线，`frontendTree` 表示待提交内容。
+- 环境为 macOS、Java 17、Node.js 24、本机 Chrome 159 和独立 H2。移动网页使用 390 × 844 触屏视口。未测试实体手机、生产数据库或外部通知送达。超时核验检查实际待办截止时间，未等待 30 分钟触发提醒。延迟恢复使用正常停机和单实例重启。
+- 地图共 220 个子功能条目，其中 PC 123 个、移动 22 个、接口 54 个、开发库 21 个。按功能页使用自动命令执行，连续操作可同时覆盖多个条目。手工分步指令供定位。子流程重置由 PC 检查权限，HTTP 完成实际重置并回读。额外对四个改动包的源码和测试分别执行 TypeScript 检查，八项均通过。
 
 ## 全量复跑
 
 ```bash
-.cursor/skills/verify-flow-engine/scripts/verify-map --run-id dev-acceptance
+.cursor/skills/verify-flow-engine/scripts/verify-map --run-id six-fixes
+.cursor/skills/verify-flow-engine/scripts/view-evidence --run-id six-fixes
 ```
 
-完成后可用同一运行编号生成离线截图索引。全量命令在业务断言失败时退出码为 1，证据完整时仍可单独生成索引。
-
-```bash
-.cursor/skills/verify-flow-engine/scripts/view-evidence --run-id dev-acceptance
-```
-
-复跑时换用新编号。按[证据目录](../SKILL.md#evidence)查看本轮 `dev-acceptance` 对应的各组明细，文件名和实例编号会随每次运行变化。
+重复执行请更换两条命令中的运行编号。按[证据说明](../SKILL.md#evidence)查看 `artifacts/verify-map/six-fixes/index.html` 和同目录报告。
 
 ## PC 浏览器
 
@@ -65,7 +56,7 @@
 | [流程模拟（Mock 测试）](../../../../.claude/skills/verify-flow-engine/features/workflow-mock.md) | 通过 | 1 个场景，14 组截图与快照 |
 | [审批动作与流程管理操作](../../../../.claude/skills/verify-flow-engine/features/approval-actions.md) | 通过 | 13 个场景，110 组截图与快照 |
 | [复杂流程：分支、路由与特殊节点](../../../../.claude/skills/verify-flow-engine/features/complex-routing-flows.md) | 通过 | 56 组设计器截图与快照 |
-| [复杂流程：审批节点策略与字段权限](../../../../.claude/skills/verify-flow-engine/features/complex-approval-strategies.md) | 通过 | 16 组设计器截图与快照 |
+| [复杂流程：审批节点策略与字段权限](../../../../.claude/skills/verify-flow-engine/features/complex-approval-strategies.md) | 通过 | 17 组设计器截图与快照 |
 | [用户管理](../../../../.claude/skills/verify-flow-engine/features/user-management.md) | 通过 | 1 个场景，7 组截图与快照 |
 
 ## 移动浏览器
@@ -75,11 +66,11 @@
 | [登录与操作身份](../../../../.claude/skills/verify-flow-mobile/features/access.md) | 通过 | 2/2 个场景通过，14 组截图与快照 |
 | [待办中心与抄送详情](../../../../.claude/skills/verify-flow-mobile/features/inbox.md) | 通过 | 2/2 个场景通过，9 组截图与快照 |
 | [表单保存与审批](../../../../.claude/skills/verify-flow-mobile/features/approval.md) | 通过 | 3/3 个场景通过，15 组截图与快照 |
-| [转办、委派、退回与加减签](../../../../.claude/skills/verify-flow-mobile/features/routing.md) | `back` 失败 | 4/5 个场景通过，23 组截图与快照 |
+| [转办、委派、退回与加减签](../../../../.claude/skills/verify-flow-mobile/features/routing.md) | 通过 | 5/5 个场景通过，25 组截图与快照 |
 | [表单类型与自定义按钮](../../../../.claude/skills/verify-flow-mobile/features/configuration.md) | 通过 | 2/2 个场景通过，8 组截图与快照 |
-| [签名、分支选人与合并审批](../../../../.claude/skills/verify-flow-mobile/features/decisions.md) | 通过 | 3/3 个场景通过，16 组截图与快照 |
+| [签名、分支选人与合并审批](../../../../.claude/skills/verify-flow-mobile/features/decisions.md) | 通过 | 3/3 个场景通过，18 组截图与快照 |
 | [或签与父子流程记录](../../../../.claude/skills/verify-flow-mobile/features/history.md) | 通过 | 2/2 个场景通过，15 组截图与快照 |
-| [催办、撤回与重新发起](../../../../.claude/skills/verify-flow-mobile/features/management.md) | `urge`、`revoke`、`reissue` 失败 | 0/3 个场景通过，16 组截图与快照 |
+| [催办、撤回与重新发起](../../../../.claude/skills/verify-flow-mobile/features/management.md) | 通过 | 3/3 个场景通过，17 组截图与快照 |
 
 ## HTTP 接口
 
@@ -109,7 +100,7 @@
 | [操作人、选人和多身份](../features/operator.md) | 通过 | 40 个测试文件，197 个用例 |
 | [脚本引用、执行和兼容性](../features/scripting.md) | 通过 | 16 个测试文件，75 个用例 |
 | [Spring 接入、事件与数据边界](../features/integration.md) | 通过 | 14 个测试文件，55 个用例 |
-| [前端组件与审批交互](../features/components.md) | 通过 | 62 个测试文件，344 个用例 |
+| [前端组件与审批交互](../features/components.md) | 通过 | 67 个测试文件，358 个用例 |
 
 ## 接口成功调用清单
 
@@ -135,7 +126,7 @@
 | `GET /api/script/metadata` | `214-metadata.json` |
 | `GET /api/script/metadata/{type}` | `215-flow.action-display.json` |
 | `GET /api/script/metadata/{type}/schema` | `216-schema.json` |
-| `GET /api/script/{key}` | `222-33Ik7YcEPul0qca0dz.json` |
+| `GET /api/script/{key}` | `222-dN95ey2STdp021fOEx.json` |
 | `GET /api/user/list` | `004-list.json` |
 | `POST /api/cmd/node-view/save` | `234-save.json` |
 | `POST /api/cmd/record/action` | `043-action.json` |

@@ -84,7 +84,8 @@ def render(run):
         f'{link(out/"report.json","总报告")}</p>')
     add('<nav><a href="#mobile">移动网页</a><a href="#pc">PC</a><a href="#design">设计器</a>'
         '<a href="#api">HTTP</a><a href="#lib">开发库与重启</a></nav>')
-    add('<p>优先展示失败现场。点击图片看原图，点击图下的文字看同一步快照。只在本地查看原始记录。</p>')
+    hint = '本轮全部通过。展开下方功能查看证据。' if status["passed"] else '优先展示失败现场。'
+    add(f'<p>{hint}点击图片看原图，点击图下的文字看同一步快照。只在本地查看原始记录。</p>')
     add('<h2 id="mobile">移动网页</h2>')
     for case in sorted(status["mobile"], key=lambda x: x["passed"]):
         feature, name = case["feature"], case["name"]

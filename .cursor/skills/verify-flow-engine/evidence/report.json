@@ -1,24 +1,37 @@
 {
-  "run": "dev-acceptance",
-  "jar": "a76ca5d77ed93ce75b788d2f562091d5e17d1c704c1dda4ff999a0a3515c0967",
+  "run": "six-fixes",
+  "jar": "8eab5cec68d264c269a6e7441511eb56ecf8a8b8e02ef310380fb1c37d06fe5b",
   "exits": {
     "pc": 0,
     "designer": 0,
     "api": 0,
-    "mobile": 1,
+    "mobile": 0,
     "libraries": 0,
     "restart": 0
   },
   "complete": true,
-  "passed": false,
-  "repository": "8f49cfb6937b972977503a5aa8b17463ff51f3ec",
+  "passed": true,
+  "repository": "206952cd326c2af57b039e9f87443a72f2644704",
   "frontend": "b65b7d4bde582de565a0100f02db740df8463882",
+  "frontendTree": "24608deee57587274cc9d67762bf34a28bdd1f6d",
+  "timeout": {
+    "defaultMinutes": 1440,
+    "savedMillis": 1800000,
+    "deadlines": [
+      {
+        "branch": "yes",
+        "duration": 1800000
+      },
+      {
+        "branch": "no",
+        "duration": 1800000
+      }
+    ],
+    "reopenedMinutes": 30
+  },
   "pages": 39,
-  "pagesPassed": 37,
-  "failedMobilePages": [
-    "management",
-    "routing"
-  ],
+  "pagesPassed": 39,
+  "failedMobilePages": [],
   "restart": true,
   "restartRequests": 25,
   "pcPages": 13,
@@ -88,13 +101,13 @@
   ],
   "libraryCounts": {
     "approval": 235,
-    "components": 344,
+    "components": 358,
     "integration": 55,
     "operator": 197,
     "scripting": 75,
     "workflow": 128
   },
-  "designerChecks": 113,
+  "designerChecks": 114,
   "mobile": [
     {
       "feature": "access",
@@ -144,8 +157,7 @@
     {
       "feature": "routing",
       "name": "back",
-      "passed": false,
-      "error": "/api/cmd/record/action HTTP 400"
+      "passed": true
     },
     {
       "feature": "routing",
@@ -195,20 +207,17 @@
     {
       "feature": "management",
       "name": "urge",
-      "passed": false,
-      "error": "催办确认后 5 秒内未发出 /api/cmd/record/urge"
+      "passed": true
     },
     {
       "feature": "management",
       "name": "revoke",
-      "passed": false,
-      "error": "撤回确认后 5 秒内未发出 /api/cmd/record/revoke"
+      "passed": true
     },
     {
       "feature": "management",
       "name": "reissue",
-      "passed": false,
-      "error": "管理员已办及全部流程详情均允许 reissue，页面未提供重新发起"
+      "passed": true
     }
   ],
   "apiPages": [
@@ -227,5 +236,5 @@
   ],
   "routes": 55,
   "requests": 237,
-  "libraryTests": 1034
+  "libraryTests": 1048
 }

@@ -69,6 +69,11 @@ def collect(run, digest):
     assert desk["runId"] == run + "-designer" and desk["cleaned"] and desk["status"] == "passed"
     assert phone["run"] == run + "-mobile" and http["runId"] == run + "-api"
     assert desk["jar"] == digest == phone["jarSha256"] == http["jarSha256"]
+    timeout = desk["timeout"]
+    assert timeout["defaultMinutes"] == 1440 and timeout["savedMillis"] == 1800000
+    assert timeout["reopenedMinutes"] == 30
+    assert {d["branch"] for d in timeout["deadlines"]} == {"yes", "no"}
+    assert all(abs(d["duration"] - 1800000) < 1000 for d in timeout["deadlines"])
     sections = {item["section"] for item in desk["results"]}
     for item in desk["results"]:
         pair(design / item["section"] / item["action"])
@@ -120,7 +125,7 @@ def collect(run, digest):
     assert sum(lib_counts.values()) == suites["total"]
     total = len(pc_pages) + len(mobile_pages) + len(http["passed"]) + len(library_pages)
     failed = sorted({c["feature"] for c in phone["results"] if not c["passed"]})
-    return dict(pages=total, pagesPassed=total-len(failed), failedMobilePages=failed, restart=restore["ok"],
+    return dict(timeout=timeout, pages=total, pagesPassed=total-len(failed), failedMobilePages=failed, restart=restore["ok"],
                 restartRequests=len(restore["steps"]),
                 pcPages=len(pc_pages), pcJourneys=sorted(journeys), pcChecks=dict(sorted(pc_checks.items())),
                 designerPages=sorted(sections), libraryCounts=lib_counts,
@@ -145,6 +150,14 @@ def main():
     if status["frontend"] != expected:
         raise SystemExit("前端版本与父仓库引用不一致，请在干净副本按记录检出子模块")
 
+    # 允许在父仓库指定的前端基线上先验收已暂存的修复，再提交同一棵树。
+    def frontend_tree():
+        checkout = ROOT / "flow-frontend"
+        subprocess.run(["git", "diff", "--quiet"], cwd=checkout, check=True)
+        return subprocess.check_output(["git", "write-tree"], cwd=checkout, text=True).strip()
+
+    status["frontendTree"] = frontend_tree()
+
     def launch(name):
         print("开始验证", name, flush=True)
         with (folder / (name + ".log")).open("w") as log:
@@ -160,6 +173,7 @@ def main():
                 status["exits"][name] = future.result()
         try:
             status.update(collect(run, digest))
+            assert frontend_tree() == status["frontendTree"], "验证期间前端内容发生变化"
         except (AssertionError, KeyError, OSError, ValueError) as problem:
             status["incomplete"] = f"{type(problem).__name__} {problem}".strip()
             raise

@@ -42,7 +42,7 @@ npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund pl
 .cursor/skills/verify-flow-engine/scripts/verify-map --run-id dev-map
 ```
 
-每次最多并行两组。PC 待办与用户操作、设计器、移动、接口及延迟恢复默认分别使用 19421、19462、19440、19451、19453 端口。各自创建 H2 和临时目录。端口占用时不操作已有进程，可用各页命令指定空闲端口独立复现。自动回放要求子模块提交与父仓库记录一致。
+每次最多并行两组。PC 待办与用户操作、设计器、移动、接口及延迟恢复默认分别使用 19421、19462、19440、19451、19453 端口。各自创建 H2 和临时目录。端口占用时不操作已有进程，可用各页命令指定空闲端口独立复现。自动回放要求前端基线提交与父仓库记录一致。检验待提交的修复时，先在该基线上暂存全部前端改动和新增测试，重新构建两个应用和示例 JAR。运行前后核对暂存区文件树，若有未暂存的已跟踪前端改动，先整理改动再执行。
 
 - [PC](../../../.claude/skills/verify-flow-engine/features/README.md) 用 Chrome 走首页、审批、设计器和隐藏模拟入口。对照列表、收件人、重新打开的表单、导出的文件及浏览器触发的接口。
 - [移动](../../../.claude/skills/verify-flow-mobile/features/README.md) 用触屏视口，从待办进入审批。可用公开接口准备前置数据，不能用它代替要验证的点击。
@@ -51,7 +51,7 @@ npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund pl
 
 ## Evidence
 
-`artifacts/verify-map/dev-map/report.json` 记录代码引用、JAR 摘要、各组退出码与失败项。查看同目录日志可追到最后一次操作。完整执行与断言全部通过分别由 `complete`、`passed` 标记。任一组失败均使总命令非零，缺少必要证据不能判定为完成。
+`artifacts/verify-map/dev-map/report.json` 记录基线提交、前端文件树 `frontendTree`、JAR 摘要、各组退出码与失败项。提交后用 `git -C flow-frontend rev-parse HEAD^{tree}` 核对发布的前端内容。查看同目录日志可追到最后一次操作。完整执行与断言全部通过分别由 `complete`、`passed` 标记。任一组失败均使总命令非零，缺少必要证据不能判定为完成。
 
 | 证据根目录 | 内容 |
 |---|---|

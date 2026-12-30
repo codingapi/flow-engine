@@ -126,6 +126,13 @@ async function action(path, fn, success = true) {
     assert.fail(path + ' HTTP ' + response.status());
   }
   assert.equal(data.success, success, path + ' ' + data.errMessage);
+  if (path === '/api/cmd/record/action') {
+    const { advice } = response.request().postDataJSON();
+    if (advice?.backNodeId != null) {
+      assert.equal(typeof advice.backNodeId, 'string');
+      record({ backNodeId: advice.backNodeId });
+    }
+  }
   return { result: data.data, identity };
 }
 async function enter(user = 'user1', failure = false) {
@@ -538,13 +545,31 @@ async function merged() {
   const two = await prepare('合并乙', { workflow });
   await enter();
   await inbox();
-  await open(rows().filter({ hasText: workflow.title }).first());
+  const opened = await open(rows().filter({ hasText: workflow.title }).first());
+  const timestamp = value => {
+    const date = new Date(value);
+    const twoDigits = number => String(number).padStart(2, '0');
+    return date.getFullYear() + '-' + [date.getMonth() + 1, date.getDate()].map(twoDigits).join('-') +
+      ' ' + [date.getHours(), date.getMinutes(), date.getSeconds()].map(twoDigits).join(':');
+  };
+  const expected = opened.todos.map(todo => '时间: ' + timestamp(todo.createTime)).sort();
+  assert.equal(expected.length, 2);
+  async function checkDates(mode) {
+    const displayed = page.locator('span:visible').filter({ hasText: /^时间: / });
+    await visible(displayed.nth(1));
+    const actual = (await displayed.allTextContents()).sort();
+    record({ mode, expected, actual });
+    await proof(mode + '日期');
+    assert.deepEqual(actual, expected, mode + '日期必须匹配接口返回的本地年月日和时间');
+  }
   await visible(text('逐条审批'));
+  await checkDates('批量审批');
   await tap('通过');
   await visible(text('请先选择审批流程.'));
   await proof('未选择阻止通过');
   await tap('逐条审批');
   await visible(text('批量审批'));
+  await checkDates('逐条审批');
   await tap('查看第二条', rows().nth(1));
   await visible(text('返回列表'));
   assert.match(await inputs().first().inputValue(), /^合并[甲乙]$/);
@@ -639,7 +664,8 @@ async function manage(name, cmd) {
   });
   const hasOption = await allowed();
   await proof('已办管理入口');
-  if (cmd === 'reissue' && !hasOption) {
+  assert(hasOption, '已办详情应提供' + name);
+  if (cmd === 'reissue') {
     await leave();
     await tab('全部', 'list');
     const other = await open(row(task.processId).filter({ hasText: '审批节点' }));
@@ -647,14 +673,19 @@ async function manage(name, cmd) {
     await visible(inputs().first());
     const visibleInAll = await allowed();
     await proof('全部流程管理入口');
-    assert(visibleInAll, '管理员已办及全部流程详情均允许 reissue，页面未提供重新发起');
+    assert(visibleInAll, '管理员全部流程详情应提供重新发起');
   }
   const path = '/api/cmd/record/' + cmd;
+  const commands = [];
+  page.on('request', req => {
+    if (new URL(req.url()).pathname === path) commands.push(req.method());
+  });
   await tap(name);
   await visible(role('option', '确认'));
   await proof(name + '弹窗');
   await tap('取消', role('option', '取消'));
   await hidden(role('option', '确认'));
+  assert.deepEqual(commands, [], '取消不得发出业务请求');
   await tap(name);
   await visible(role('option', '确认'));
   await proof(name + '再次确认');
@@ -666,12 +697,30 @@ async function manage(name, cmd) {
   const body = response && await response.json();
   const after = await records(task.processId);
   const total = (await api('/api/query/record/list?current=1&pageSize=100')).total;
-  record({ path, sent: !!sent, success: body?.success, before, total });
+  if (sent) await hidden(role('option', '确认'));
+  record({ path, sent: !!sent, success: body?.success, before, total, commands });
   await proof(name + '确认后');
   assert(sent, name + '确认后 5 秒内未发出 ' + path);
   assert.equal(body.success, true);
-  if (cmd === 'revoke') assert(!after.some(r => r.recordId === task.recordId && r.recordState === 0));
-  if (cmd === 'reissue') assert(total > before);
+  assert.deepEqual(commands, ['POST'], '确认应只提交一次');
+  if (cmd === 'urge') {
+    assert(after.some(r => r.recordId === task.recordId && r.recordState === 0));
+  } else if (cmd === 'revoke') {
+    assert(!after.some(r => r.recordId === task.recordId && r.recordState === 0));
+    assert(after.some(r => r.nodeType === 'START' && r.recordState === 0 && r.currentOperatorName === 'admin'));
+  } else {
+    assert(total > before);
+    assert(after.every(r => r.flowState === 2), '原实例应保持完成');
+    const copy = await detail(body.data);
+    assert.notEqual(copy.processId, task.processId);
+    assert.equal(copy.nodeType, 'START');
+    assert.equal(copy.todos[0].data.subject, '流程管理重新发起');
+    record({ original: task.processId, copy: copy.processId, node: copy.nodeType });
+    await enter('admin');
+    await inbox();
+    await visible(row(copy.processId));
+    await proof('重新发起的新待办');
+  }
 }
 
 async function drive(feature, name, execute) {

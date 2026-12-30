@@ -15,7 +15,7 @@
 - `same-operator` `相同人员提交配置` 可选 `自动通过`（提交人与审批人相同自动通过）或 `手动审批`。
 - `resubmit-strategy` `重新提交配置` 可选 `跳转到撤回节点` 或 `从头逐级提交`。
 - `advice-policy` `审批意见是否必填`、`审批签名是否必填`、`隐藏审批意见` 三个 Switch 控制动作弹窗的意见展示与必填校验；开启 `审批签名是否必填` 后，`通过` 弹窗会要求填写 `审批签名`。
-- `timeout-strategy` `超时类型` 可选 `自动提醒`/`自动同意`/`自动拒绝`，`超时时间(分钟)` 输入整数（界面默认显示 86400000）；注意界面标签写“分钟”，但后端直接按毫秒与当前时间相加。
+- `timeout-strategy` `超时类型` 可选 `自动提醒`/`自动同意`/`自动拒绝`，`超时时间(分钟)` 默认显示 1440，支持小数分钟。提交时换算为整数毫秒。
 - `record-merge` `启用合并审批` 开启后显示 `合并类型`：`审批人合并`（同一当前审批人）、`发起人合并`、`提交人合并`；合并后的待办需要先选择记录再批量提交（不支持批量的动作如减签在合并多条时隐藏）。
 - `revoke-strategy` `启动撤回功能` 开启后显示 `撤回方式`：`撤回到当前节点`（下级全部作废）或 `撤回上级节点`（下级已审批则不能撤回）。
 - `error-trigger` `异常配置` 脚本在节点未匹配到任何操作人时触发，默认提示「流程未匹配到审批人，无法继续处理，请联系流程管理员」；弹窗标题 `异常配置`。
@@ -46,7 +46,7 @@
 
 以下命令用于单步观察，使用单独启动并通过健康检查的 `proof` 实例。
 
-超时策略在这里验证控件选项与配置数值。界面分钟标识与后端毫秒口径存在差异，本页仅核验超时控件与配置。
+全程复跑会校验默认值 1440 分钟，选择自动提醒并保存 30 分钟。保存响应应为 1800000 毫秒，重开设计器仍显示 30。两条分支各发起一次，检查待办接口返回的截止与创建时间之差。`summary.json` 的 `timeout.deadlines` 保存两次测量，允许小于 1 秒的写入时间差。
 
 **操作前提**
 
@@ -75,7 +75,7 @@
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "相同人员提交配置" --value "手动审批" --run-id proof`
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "重新提交配置" --value "从头逐级提交" --run-id proof`
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "超时类型" --value "自动拒绝" --run-id proof`
-  - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "超时时间(分钟)" --value "1000" --run-id proof`
+  - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "超时时间(分钟)" --value "30" --run-id proof`
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "启用合并审批" --value on --run-id proof`
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser wait --text "合并类型" --run-id proof`
   - `.claude/skills/verify-flow-engine/scripts/control-flow-engine browser field --label "合并类型" --value "发起人合并" --run-id proof`
@@ -103,7 +103,7 @@
 ## Gotchas
 
 - 右侧栏很多开关是 AntD Switch，`browser field --value on/off` 可用；`操作人设定方式`、`多人审批策略` 等下拉选项必须传中文文本，不能用枚举值（如 `INITIATOR_SELECT`）。
-- `超时时间(分钟)` 的界面标签写“分钟”，但默认显示 `86400000`（24 小时的毫秒数），后端也把该值直接当毫秒与 `System.currentTimeMillis()` 相加；不要按分钟理解或填 `30` 期待 30 分钟，当前行为属于产品口径不一致，验证时只断言输入值与保存结果。
+- 历史配置和导出文件的 `timeoutTime` 仍使用毫秒。未编辑的值应原样保留。清空后失焦回到最近有效值。实际核验截止时间，不等待 30 分钟或检查外部通知。
 - 切换 `多人审批策略` 为 `合并审核` 才会渲染 `会签通过比例`；该字段是 0~1 的小数（如 `0.6`），填 `60` 不是合法比例。切到其它选项后该字段消失。
 - `启用合并审批` 开启后才显示 `合并类型`（默认 `审批人合并`）；合并后的待办页面会在多条记录时要求勾选要处理的流程，`减签` 等不可批量动作会隐藏。
 - `启动撤回功能` 与 `撤回方式`（默认 `撤回到当前节点`）在默认新建的审批节点上就是展开的，`启动撤回功能` 默认开启。
