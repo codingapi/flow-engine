@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""对账本次 Maven 和 Rstest 的测试报告，按库的使用方式生成可追查的证据。"""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[4]
+FRONT = ROOT / "flow-frontend"
+GROUPS = {
+    "workflow": r"Workflow|TransferService|NodeFactory|NodeTitle|RouterNode|LoopTrigger|AllNodeTypes|Parallel|SubProcess",
+    "operator": r"Identity|Operator|Assignment|TodoKey|TodoMergeKey",
+    "scripting": r"Script|Groovy",
+    "integration": r"Event|Domain|Convertor|Properties|Exception|Repository|AutoConfiguration|Mock|Gateway|Utils",
+    "approval": r"Flow|Action|Field|Form|Approval|Urge|Revoke",
+}
+
+
+def tracked(directory, suffix):
+    lines = subprocess.check_output(["git", "ls-files"], cwd=directory, text=True).splitlines()
+    return {name for name in lines if re.search(suffix, name)}
+
+
+def inspect_suite(report, source, group):
+    cases = report.findall("testcase")
+    if not cases or int(report.attrib["tests"]) != len(cases):
+        raise ValueError("空报告或用例数不符 " + source)
+    results = []
+    for case in cases:
+        problem = next((k for k in ("failure", "error", "skipped") if case.find(k) is not None), None)
+        results.append({"case": case.attrib["name"], "status": problem or "pass"})
+    return {"source": source, "feature": group, "tests": results}
+
+
+def java(out):
+    sources = tracked(ROOT, r"/src/test/java/.+Test\.java$")
+    start = time.time_ns()
+    with (out / "maven.log").open("w") as log:
+        subprocess.run(["mvn", "-B", "test"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True)
+    for source in sorted(sources):
+        module, path = source.split("/src/test/java/")
+        fqcn = path[:-5].replace("/", ".")
+        report = ROOT / module / "target/surefire-reports" / ("TEST-" + fqcn + ".xml")
+        if not report.is_file() or report.stat().st_mtime_ns < start:
+            raise ValueError("本次缺少报告 " + source)
+        group = next((k for k, pattern in GROUPS.items() if re.search(pattern, Path(path).stem)), None)
+        if not group:
+            raise ValueError("未归入地图 " + source)
+        yield inspect_suite(ET.parse(report).getroot(), source, group)
+
+
+def frontend(out):
+    expected = tracked(FRONT, r"/tests/.*\.(test|spec)\.tsx?$")
+    found = set()
+    for package in sorted({path.split("/tests/")[0] for path in expected}):
+        with (out / (Path(package).name + ".log")).open("w") as log:
+            data = subprocess.check_output(["pnpm", "exec", "rstest", "run", "--reporter=junit"],
+                                           cwd=FRONT / package, stderr=log)
+        xml = data[data.index(b"<?xml"):].strip()
+        (out / (Path(package).name + ".xml")).write_bytes(xml)
+        for suite in ET.fromstring(xml).findall("testsuite"):
+            path = package + "/" + suite.attrib["name"]
+            found.add(path)
+            yield inspect_suite(suite, "flow-frontend/" + path, "components")
+    if expected != found:
+        raise ValueError("前端报告与测试文件不符 " + str(expected ^ found))
+
+
+def verify(out, scope):
+    report = {"scope": scope, "ok": False, "suites": []}
+    try:
+        for layer in (java, frontend):
+            if scope not in ("all", layer.__name__):
+                continue
+            report["suites"].extend(layer(out))
+        suites = report["suites"]
+        for group in sorted({s["feature"] for s in suites}):
+            group_cases = [t for s in suites if s["feature"] == group for t in s["tests"]]
+            print(group, len(group_cases), flush=True)
+        report["total"] = sum(len(s["tests"]) for s in suites)
+        report["passed"] = sum(t["status"] == "pass" for s in suites for t in s["tests"])
+        if not suites or report["total"] != report["passed"]:
+            raise ValueError("存在失败、错误、跳过或未运行的用例")
+        report["ok"] = True
+    finally:
+        (out / "suites.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    print(f"通过 {report['passed']} 项，证据目录 {out}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--scope", choices=["all", "java", "frontend"], default="all")
+    options = parser.parse_args()
+    if not re.fullmatch("[a-zA-Z0-9][a-zA-Z0-9_-]*", options.run_id):
+        parser.error("请指定字母或数字开头的编号")
+    target = ROOT / "artifacts/verify-libraries" / options.run_id
+    target.mkdir(parents=True, exist_ok=False)
+    verify(target, options.scope)

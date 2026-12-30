@@ -3,6 +3,7 @@
 # 所有临时数据（H2、日志、token）都在 /tmp/flow-engine-verify/run-<id> 下，
 # 证据保存在 .claude/skills/verify-flow-engine-api/evidence/<id>/ 下，清理时不会删除证据。
 set -euo pipefail
+umask 077
 
 SKILL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$SKILL_DIR/../../.." && pwd)"
@@ -158,7 +159,7 @@ cmd_launch() {
   (
     cd "$RUN_DIR"
     nohup java -jar "$JAR" \
-      --server.port="$PORT" \
+      --server.address=127.0.0.1 --server.port="$PORT" \
       --spring.datasource.url="jdbc:h2:file:$RUN_DIR/example.db" \
       --spring.jpa.show-sql=false \
       >"$LOG_FILE" 2>&1 &
@@ -252,7 +253,7 @@ cmd_doctor() {
 
   local cmdline
   cmdline="$(ps -p "$PID" -o command= 2>/dev/null || true)"
-  if printf '%s' "$cmdline" | grep -q "flow-engine-example"; then
+  if printf '%s' "$cmdline" | grep -Fq -- "-jar $JAR --server.address=127.0.0.1 --server.port=$PORT"; then
     ok "process command is flow-engine-example"
   else
     fail "process command does not look like flow-engine-example: $cmdline"
@@ -439,7 +440,7 @@ cmd_cleanup() {
   if kill -0 "$PID" 2>/dev/null; then
     local cmdline
     cmdline="$(ps -p "$PID" -o command= 2>/dev/null || true)"
-    if printf '%s' "$cmdline" | grep -q "flow-engine-example"; then
+    if printf '%s' "$cmdline" | grep -Fq -- "-jar $JAR --server.address=127.0.0.1 --server.port=$PORT"; then
       kill "$PID" 2>/dev/null || true
       for _ in $(seq 1 20); do
         kill -0 "$PID" 2>/dev/null || break
@@ -451,7 +452,7 @@ cmd_cleanup() {
       fi
       printf 'stopped PID %s\n' "$PID"
     else
-      printf 'PID %s is not flow-engine-example; refusing to kill\n' "$PID" >&2
+      die "PID $PID 命令与当前运行不符，保留临时库并拒绝停止"
     fi
   else
     printf 'process %s already stopped\n' "$PID"

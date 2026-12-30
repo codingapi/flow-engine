@@ -74,7 +74,7 @@ function parseArgs(argv) {
 function context(flags) {
   const rawRunId = flags['run-id'] || process.env.FLOW_VERIFY_RUN_ID || 'default';
   const runId = String(rawRunId);
-  if (!/^[A-Za-z0-9._-]+$/.test(runId)) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(runId)) {
     throw new Error(`invalid run-id: ${runId} (allowed: letters, digits, . _ -)`);
   }
   const scratchDir = path.join(SCRATCH_ROOT, runId);
@@ -133,7 +133,8 @@ async function stopProcess(pid) {
   }
   signal('SIGKILL');
   await sleep(300);
-  return processAlive(pid) ? 'still running' : 'killed';
+  if (processAlive(pid)) throw new Error(`无法停止进程 ${pid}，保留实例目录和状态供重试`);
+  return 'killed';
 }
 
 function resolveArtifactPath(file) {
@@ -243,7 +244,7 @@ async function cmdServerStart(ctx, flags) {
 
   const javaBin = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin/java') : 'java';
   const logFd = fs.openSync(ctx.serverLogPath, 'a');
-  const child = spawn(javaBin, ['-jar', jarPath, `--server.port=${port}`], {
+  const child = spawn(javaBin, ['-jar', jarPath, '--server.address=127.0.0.1', `--server.port=${port}`], {
     cwd: ctx.scratchDir,
     detached: true,
     stdio: ['ignore', logFd, logFd],
@@ -1137,12 +1138,37 @@ async function cmdBrowserField(ctx, flags) {
       const falsy = ['false', 'off', '0', 'no', '否', '关闭', '禁用'].includes(raw.toLowerCase());
       if (!truthy && !falsy) throw new Error('switch value must be on/off/true/false/开启/关闭');
       const want = truthy;
-      if (info.checked !== want) {
-        await mouseClick(cdp, info.x, info.y);
-        await sleep(150);
+      const initial = info.checked;
+      let now = info;
+      for (let attempt = 0; attempt < 3 && now.checked !== want; attempt++) {
+        // 等待面板位置稳定再点开关，避免滚动中的点击落空。
+        let target = await evalPage(cdp, `window.__flowVerify.locateFormControl(...${args})`);
+        if (target.error) throw new Error(target.error);
+        for (let i = 0; i < 12; i++) {
+          await sleep(60);
+          const next = await evalPage(cdp, `window.__flowVerify.locateFormControl(...${args})`);
+          if (next.error) break;
+          const stable = Math.abs((next.x || 0) - (target.x || 0)) < 1 && Math.abs((next.y || 0) - (target.y || 0)) < 1;
+          target = next;
+          if (stable) break;
+        }
+        if (target.checked === want) {
+          now = target;
+          break;
+        }
+        await mouseClick(cdp, target.x, target.y);
+        for (let i = 0; i < 10; i++) {
+          await sleep(100);
+          const next = await evalPage(cdp, `window.__flowVerify.locateFormControl(...${args})`);
+          if (next.error) continue;
+          now = next;
+          if (next.checked === want) break;
+        }
       }
-      const now = await evalPage(cdp, `window.__flowVerify.locateFormControl(...${args})`);
-      console.log(`field "${flags.label}" switch = ${now.checked} (was ${info.checked})`);
+      if (now.checked !== want) {
+        throw new Error(`switch "${flags.label}" did not reach ${want} after 3 attempts (now ${now.checked})`);
+      }
+      console.log(`field "${flags.label}" switch = ${now.checked} (was ${initial})`);
     } else if (info.kind === 'input') {
       const res = await evalPage(cdp, `window.__flowVerify.fillFormInput(${JSON.stringify(String(flags.label))}, ${JSON.stringify(raw)}, ${index})`);
       if (res.error) throw new Error(res.error);

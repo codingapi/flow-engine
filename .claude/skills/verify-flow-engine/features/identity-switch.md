@@ -1,5 +1,7 @@
 # 操作身份切换
 
+> 模块 `app-pc` · 范围为操作身份切换 · 前置见[验证说明](../SKILL.md)。
+
 右下角「操作身份（演示）」卡片让同一用户在运行期切换当前操作身份（默认身份 / department1 / department2），身份写入请求头用于脚本上下文与操作留痕，但不改变待办列表的可见范围。
 
 ## Sub-features
@@ -18,7 +20,17 @@
 
 ## Driving it with control-flow-engine
 
-Preconditions:
+从仓库根目录执行，使用独立数据库与浏览器，自动检查并清理实例。重复执行请换用新的运行编号。
+
+```bash
+.claude/skills/verify-flow-engine/scripts/pc.mjs --run-id pc-identity-switch --feature identity-switch --port 19421
+```
+
+切到 department2，再切到 department1。记录默认身份行的编号，办理后同时核对请求头 X-Operator-Identity、原记录编号、已办身份和切回默认身份的存储值。
+
+### 分步定位
+
+手工分步演示的前提如下。
 
 - 全新实例，`doctor --run-id proof` 通过，种子待办为 2 条（张三·department1 在前，张三·默认身份 在后）。
 - `user1` 已登录并位于 `#/todo`；以下从登录后开始。
@@ -88,4 +100,6 @@ Preconditions:
 - 点击 `切换` 会立刻 `window.location.reload()`；命令返回后页面正在刷新，下一步先 `wait` 卡片文本或 `localStorage`。
 - 切回默认身份是把输入框填成空字符串再点 `切换`；localStorage 存的是 `""` 而不是删除该键。
 - 默认模式是 `USER_ONLY`（issue #297）：列表按人员跨身份查询，身份只改变脚本上下文与留痕（`createOperatorIdentity` / `handleOperatorIdentity`），不改变列表可见范围。要验证 `STRICT` 隔离语义，需要在启动时额外传 `--codingapi.flow.identity.match-mode=STRICT`（当前 `control-flow-engine server start` 不透传该参数，需手工启动 jar）。
-- 办理人列是「人员名 + 身份 Tag」组合；空身份显示 `默认身份`；已办记录的办理身份为空时回退显示归属身份。
+- 办理人列是「人员名 + 身份 Tag」组合；空身份显示 `默认身份`；已办记录的办理身份为空时回退显示归属身份。`我的抄送`、`全部流程` 列表的办理人列同样展示人员和身份 Tag。
+- 卡片输入框是 AutoComplete，不做格式校验，任意输入都会写入 localStorage 并随后续请求发送；验证切换请使用 `department1`、`department2` 这类合法身份值。
+- 种子账号（张三 / 李四）与 `identity-demo` 流程由 `IdentityDemoInitializer` 在全新实例启动时创建（`flow.example.identity-demo-enabled=false` 可关闭）；关闭或复用数据目录时本文件的两条待办前置条件不成立。

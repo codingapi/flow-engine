@@ -1,0 +1,240 @@
+{
+  "run": "six-fixes",
+  "jar": "8eab5cec68d264c269a6e7441511eb56ecf8a8b8e02ef310380fb1c37d06fe5b",
+  "exits": {
+    "pc": 0,
+    "designer": 0,
+    "api": 0,
+    "mobile": 0,
+    "libraries": 0,
+    "restart": 0
+  },
+  "complete": true,
+  "passed": true,
+  "repository": "206952cd326c2af57b039e9f87443a72f2644704",
+  "frontend": "b65b7d4bde582de565a0100f02db740df8463882",
+  "frontendTree": "24608deee57587274cc9d67762bf34a28bdd1f6d",
+  "timeout": {
+    "defaultMinutes": 1440,
+    "savedMillis": 1800000,
+    "deadlines": [
+      {
+        "branch": "yes",
+        "duration": 1800000
+      },
+      {
+        "branch": "no",
+        "duration": 1800000
+      }
+    ],
+    "reopenedMinutes": 30
+  },
+  "pages": 39,
+  "pagesPassed": 39,
+  "failedMobilePages": [],
+  "restart": true,
+  "restartRequests": 25,
+  "pcPages": 13,
+  "pcJourneys": [
+    "action-admin",
+    "action-any",
+    "action-audit",
+    "action-countersign",
+    "action-custom",
+    "action-delegate",
+    "action-manual",
+    "action-merge",
+    "action-partial",
+    "action-random",
+    "action-return",
+    "action-transfer",
+    "approval-actions",
+    "identity-switch",
+    "initiate-and-approve",
+    "login-and-home",
+    "todo-center",
+    "user-management",
+    "workflow-mock"
+  ],
+  "pcChecks": {
+    "approval-actions": [
+      "action-admin",
+      "action-any",
+      "action-audit",
+      "action-countersign",
+      "action-custom",
+      "action-delegate",
+      "action-manual",
+      "action-merge",
+      "action-partial",
+      "action-random",
+      "action-return",
+      "action-transfer",
+      "approval-actions"
+    ],
+    "identity-switch": [
+      "identity-switch"
+    ],
+    "initiate-and-approve": [
+      "initiate-and-approve"
+    ],
+    "login-and-home": [
+      "login-and-home"
+    ],
+    "todo-center": [
+      "todo-center"
+    ],
+    "user-management": [
+      "user-management"
+    ],
+    "workflow-mock": [
+      "workflow-mock"
+    ]
+  },
+  "designerPages": [
+    "complex-approval-strategies",
+    "complex-routing-flows",
+    "workflow-design",
+    "workflow-design-canvas",
+    "workflow-design-form",
+    "workflow-versions-io"
+  ],
+  "libraryCounts": {
+    "approval": 235,
+    "components": 358,
+    "integration": 55,
+    "operator": 197,
+    "scripting": 75,
+    "workflow": 128
+  },
+  "designerChecks": 114,
+  "mobile": [
+    {
+      "feature": "access",
+      "name": "login",
+      "passed": true
+    },
+    {
+      "feature": "access",
+      "name": "identity",
+      "passed": true
+    },
+    {
+      "feature": "inbox",
+      "name": "lists",
+      "passed": true
+    },
+    {
+      "feature": "inbox",
+      "name": "notify",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "save",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "pass",
+      "passed": true
+    },
+    {
+      "feature": "approval",
+      "name": "reject",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "transfer",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "delegate",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "back",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "add",
+      "passed": true
+    },
+    {
+      "feature": "routing",
+      "name": "reduce",
+      "passed": true
+    },
+    {
+      "feature": "configuration",
+      "name": "fields",
+      "passed": true
+    },
+    {
+      "feature": "configuration",
+      "name": "custom",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "signed",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "manual",
+      "passed": true
+    },
+    {
+      "feature": "decisions",
+      "name": "merged",
+      "passed": true
+    },
+    {
+      "feature": "history",
+      "name": "any",
+      "passed": true
+    },
+    {
+      "feature": "history",
+      "name": "family",
+      "passed": true
+    },
+    {
+      "feature": "management",
+      "name": "urge",
+      "passed": true
+    },
+    {
+      "feature": "management",
+      "name": "revoke",
+      "passed": true
+    },
+    {
+      "feature": "management",
+      "name": "reissue",
+      "passed": true
+    }
+  ],
+  "apiPages": [
+    "accounts",
+    "action-precheck",
+    "mock-sandbox",
+    "todo-done-query",
+    "start-and-approval",
+    "record-lifecycle",
+    "force-sync",
+    "workflow-design",
+    "workflows",
+    "notify",
+    "sub-process-reset",
+    "scripts"
+  ],
+  "routes": 55,
+  "requests": 237,
+  "libraryTests": 1048
+}

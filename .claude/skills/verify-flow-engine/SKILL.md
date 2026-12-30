@@ -11,6 +11,14 @@ description: 打包并启动 Flow Engine 示例应用（scripts/package.sh -> sc
 
 ## Launch
 
+自动回放依赖本机 Chrome、Node.js 22 或以上和 Playwright Core。在仓库根目录执行，使用当前代码构建 PC 示例包。首次准备可按[完整启动说明](../../../.cursor/skills/verify-flow-engine/SKILL.md#launch)同时构建移动页面。
+
+```bash
+npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+```
+
+自动回放会自行执行启动、体检与关闭。使用下方手工路径定位某一步时才需要单独启动服务和浏览器。
+
 以下命令都在仓库根目录执行。`<run-id>` 用具体值（下文示例统一用 `proof`）；不同 `run-id` 拥有独立临时目录、H2 数据库、Chrome profile 和端口，可并行运行。
 
 **1. 打包 jar**
@@ -72,6 +80,15 @@ cd scripts && bash package.sh > /tmp/flow-engine-package.log 2>&1; echo "EXIT=$?
 
 ## Drive
 
+自动回放从仓库根目录执行。每次换用新的运行编号，任一断言失败返回非零。入口覆盖见[功能地图](./features/README.md)。
+
+```bash
+.claude/skills/verify-flow-engine/scripts/pc.mjs --run-id pc-journeys --feature all --port 19421
+.claude/skills/verify-flow-engine/scripts/designer.mjs --run-id pc-designer-final --port 19461
+```
+
+`pc.mjs` 按场景创建独立实例，保存 `artifacts/verify-flow-engine/pc-journeys/<场景>/result.json`、HTTP 路径、截图及可访问性快照。`designer.mjs` 按用户创建、编辑、导入和执行的顺序复用设计，在 `artifacts/verify-flow-engine/pc-designer-final/summary.json` 列出操作。二者均连接本次助手启动的 Chrome。以下是手工分步指令。
+
 驱动助手是零依赖 Node 脚本，通过 Chrome DevTools Protocol 操作真实页面：
 
 - 选择器使用无障碍 `role` + 可访问名称 `name`，名称优先取 `aria-label`/`aria-labelledby`/`label for`/`placeholder`/`title`/`alt`/按钮和链接文本。
@@ -107,7 +124,7 @@ cd scripts && bash package.sh > /tmp/flow-engine-package.log 2>&1; echo "EXIT=$?
 常用前缀写法（单行执行，避免依赖 shell 状态）：
 
 ```bash
-CTL=.claude/skills/verify-flow-engine/scripts/control-flow-engine; $CTL browser snapshot --run-id proof
+.claude/skills/verify-flow-engine/scripts/control-flow-engine browser snapshot --run-id proof
 ```
 
 页面入口全部是 hash 路由：`/#/login`、`/#/`、`/#/todo`、`/#/design`、`/#/user`，隐藏路由 `/#/mock`。先读 [`features/README.md`](./features/README.md) 与对应特性文件，再开始驱动。
@@ -137,6 +154,9 @@ CTL=.claude/skills/verify-flow-engine/scripts/control-flow-engine; $CTL browser 
 - 失败的重试同样要执行 `down`，避免遗留进程和端口。`down` 可重复执行。
 
 ## Helpers
+
+- [pc.mjs](./scripts/pc.mjs) 自动验证账号、审批、身份、管理操作及沙箱。具体单页命令见各功能页。
+- [designer.mjs](./scripts/designer.mjs) 验证设计器、版本与复杂流程。两条完整命令见 Drive。
 
 - `.claude/skills/verify-flow-engine/scripts/control-flow-engine` — Bash 包装入口，调用同目录的 Node 实现。
 - `.claude/skills/verify-flow-engine/scripts/control-flow-engine.mjs` — 全部命令实现（Node >= 22，使用内置 `WebSocket`/`fetch`，无第三方依赖）。

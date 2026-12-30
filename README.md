@@ -330,6 +330,7 @@ category.subcategory.errorType
 
 ## 文档
 
+- [全项目功能地图](.cursor/skills/verify-flow-engine/features/README.md) · [本地全量验证](.cursor/skills/verify-flow-engine/SKILL.md) · [验收结果](.cursor/skills/verify-flow-engine/evidence/README.md)
 - [CLAUDE.md](CLAUDE.md) - Claude Code 开发指南
 - [docs/Integration](docs/Integration/README.md) - 集成文档（快速开始、REST API、事件、脚本、仓储与用户集成等）
 - [docs/manual](docs/manual/README.md) - 使用手册
